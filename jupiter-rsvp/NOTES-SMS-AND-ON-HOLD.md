@@ -7,7 +7,7 @@ Last updated: 2026-11-18.
 ## Where things stand
 
 - Email invitations: working. About 3,000 investors, sent in phases. Gmail allows about 1,500 per day from the script.
-- Dashboard, one-tap RSVP, scanner protection, calendar invites, calendar-response sync, reminders (automatic Dec 5, 9 and 11 for Yes/Maybe; manual to ticked people, matched to their answer): all live.
+- Dashboard, one-tap RSVP, scanner protection, calendar invites, calendar-response sync, reminders (automatic Dec 9 and 11 only for Yes/Maybe, the Dec 5 one was dropped on request; per-person "Turn off auto-reminders" stored as a `noremind` tag; manual to ticked people, matched to their answer): all live.
 
 ## SMS / WhatsApp decision
 

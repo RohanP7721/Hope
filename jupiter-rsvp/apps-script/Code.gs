@@ -35,7 +35,7 @@ var CONFIG = {
   },
 
   // Reminder emails go to everyone who said Yes or Maybe, this many days before.
-  REMINDER_DAYS: [7, 3, 1],
+  REMINDER_DAYS: [3, 1], // no 7-day reminder (Dec 5), at the team's request
 
   // "Nudge" emails go only to people who got the invite this many days ago and haven't answered.
   NUDGE_AFTER_DAYS: 4,
@@ -2000,8 +2000,27 @@ function followUpTargets_(guests, emails) {
   return guests.filter(function (g) { return wanted[g.email] && g.status === 'Sent'; });
 }
 
+/** Dashboard: switch the automatic reminders off (or back on) for the ticked people. Stored as a 'noremind' tag. */
+function setAutoReminders(emails, on) {
+  requireOwner_();
+  var data = readGuests_(), wanted = {};
+  (emails || []).forEach(function (e) { wanted[String(e).toLowerCase()] = true; });
+  var changed = 0;
+  data.guests.forEach(function (g) {
+    if (!wanted[g.email]) return;
+    var tags = g.emailsSent ? g.emailsSent.split(',') : [];
+    var has = tags.indexOf('noremind') !== -1;
+    if (on && has) tags = tags.filter(function (t) { return t !== 'noremind'; });
+    else if (!on && !has) tags.push('noremind');
+    else return;
+    setCells_(data.sheet, data.col, g.row, { 'Emails Sent': tags.join(',') });
+    changed++;
+  });
+  return changed;
+}
+
 function emailCount_(emailsSent) {
-  return String(emailsSent || '').split(',').filter(function (t) { return t; }).length;
+  return String(emailsSent || '').split(',').filter(function (t) { return t && t !== 'noremind'; }).length;
 }
 
 /** Reminder matched to the person's answer; people who haven't answered get the original invitation. */
@@ -2094,7 +2113,7 @@ function sendReminders_() {
     if (g.rsvp !== 'Yes' && g.rsvp !== 'Maybe') return;
     if (!EMAIL_PATTERN.test(g.email) || g.status === 'Bounced') return;
     var tags = g.emailsSent.split(',');
-    if (tags.indexOf(tag) !== -1) return;
+    if (tags.indexOf(tag) !== -1 || tags.indexOf('noremind') !== -1) return;
     // Skip anyone who already got a closer reminder, or RSVP'd inside this window (they just heard from us).
     if (windows.some(function (d) { return d < stage && tags.indexOf(d + 'd') !== -1; })) return;
     if (g.rsvpAt && new Date(g.rsvpAt) > windowOpens) return;
@@ -2170,6 +2189,7 @@ function getDashboard() {
     return {
       check: check, answeredIn: answeredIn, scannerHits: ignored[g.email] || 0,
       delivered: g.opened, realOpened: opened, openedAt: openedAt, emails: emailCount_(g.emailsSent),
+      noRemind: g.emailsSent.split(',').indexOf('noremind') !== -1,
       phone: g.phone, smsStatus: g.smsStatus, smsSentAt: g.smsSentAt,
       autoOpen: g.opened && openedIn !== null && openedIn < 60,
       id: g.token, name: g.name, email: g.email, phase: g.phase, token: g.token, notes: notes[g.token] || [],

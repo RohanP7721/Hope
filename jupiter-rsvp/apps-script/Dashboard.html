@@ -160,7 +160,7 @@
   </div></div>
   <div class="notice" id="selBar" hidden>
     <div><b id="selTitle"></b><br><span class="sub" style="margin:0">Send them a reminder now. Each person gets the version that fits their answer. Anyone who hasn't received the first invitation is skipped.</span></div>
-    <span style="display:flex;gap:8px"><button class="btn" onclick="clearSelection()">Clear selection</button><button class="btn gold" onclick="openFollowUp()" id="selGo">Send reminder</button></span>
+    <span style="display:flex;gap:8px"><button class="btn" onclick="clearSelection()">Clear selection</button><button class="btn" onclick="autoReminders(false)">Turn off auto-reminders</button><button class="btn" onclick="autoReminders(true)">Turn on</button><button class="btn gold" onclick="openFollowUp()" id="selGo">Send reminder</button></span>
   </div>
 
   <section class="stats" id="stats"></section>
@@ -509,6 +509,7 @@
         '<div class="time">' + when(r.rsvpAt) + (r.calendar ? ' · 📅' : '') +
         ' · <a href="#" onclick="clearRow(\'' + esc(r.email) + '\');return false;" style="color:var(--muted)">Clear answer</a></div>'
       : (r.realOpened ? '<span class="pill p-none">No RSVP</span>' : '');
+    if (r.noRemind) rsvp += '<div class="time" title="Automatic reminders are off for this person">🔕 no auto-reminders</div>';
     if (r.scannerHits) rsvp += '<div class="time" title="See the Activity log tab in the sheet">' + r.scannerHits + ' scanner tap' + (r.scannerHits === 1 ? '' : 's') + ' ignored</div>';
     var party = r.rsvp === 'Yes' ? (r.partySize === '1' ? 'Just them' : r.partySize === '4+' ? '4 or more' : r.partySize ? r.partySize + ' people' : '') : '';
     var canTick = r.status === 'Sent';
@@ -789,6 +790,12 @@
   function toggleAll(on) {
     VISIBLE.forEach(function (r) { if (r.status === 'Sent') { if (on) SELECTED[r.email] = true; else delete SELECTED[r.email]; } });
     render();
+  }
+  function autoReminders(on) {
+    var emails = selectedRows().map(function (r) { return r.email; });
+    if (!emails.length) return;
+    if (!confirm((on ? 'Turn automatic reminders back ON' : 'Turn automatic reminders OFF') + ' for ' + emails.length + ' people?')) return;
+    call('setAutoReminders', emails, on).then(function (n) { toast(n + ' updated'); SELECTED = {}; load(); }).catch(fail);
   }
   function clearSelection() { SELECTED = {}; render(); }
   function selectedRows() { return DATA ? DATA.rows.filter(function (r) { return SELECTED[r.email]; }) : []; }
