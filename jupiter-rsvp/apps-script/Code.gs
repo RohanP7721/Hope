@@ -685,7 +685,8 @@ function readGuests_() {
   var guests = [];
   values.forEach(function (r, i) {
     var g = rowToGuest_(r, col, i + 2);
-    if (g.email || g.name) guests.push(g);
+    // 'merged' = a shared-link answer already copied onto the investor's own row; kept in the sheet, hidden everywhere else.
+    if ((g.email || g.name) && g.emailsSent.split(',').indexOf('merged') === -1) guests.push(g);
   });
   return { sheet: sheet, col: col, guests: guests };
 }
@@ -1100,7 +1101,7 @@ function sendTestSms(phone) {
 /* Tracking link health check                                          */
 /* ------------------------------------------------------------------ */
 
-var PING_REPLY = 'jupiter-rsvp-ok-v9';
+var PING_REPLY = 'jupiter-rsvp-ok-v10';
 
 /**
  * Opens the Tracking link the way an investor's phone would, and reports in plain English what's wrong.
@@ -2079,7 +2080,7 @@ function markWhatsApp(token) {
 /**
  * Runs every 5 minutes: an investor who answered through the shared link gets a separate "Friends (link)" row.
  * If its name matches exactly one investor, move the answer onto the investor's row (unless they answered later
- * themselves) and delete the extra row, so nobody is counted twice.
+ * themselves), mark the investor as reached on WhatsApp, and tag the link row 'merged' so it's hidden (never deleted).
  */
 function mergeLinkDuplicates_() {
   var data = readGuests_(), norm = function (n) { return String(n || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
@@ -2089,21 +2090,22 @@ function mergeLinkDuplicates_() {
     var k = norm(g.name);
     if (k) byName[k] = byName[k] === undefined ? g : null; // null = name shared by two investors: leave alone
   });
-  var toDelete = [];
+  var merged = 0;
   data.guests.forEach(function (f) {
     if (f.phase !== OPEN_PHASE || !f.rsvp) return;
     var inv = byName[norm(f.name)];
     if (!inv) return;
+    var fields = { 'Emails Sent': addTag_(inv.emailsSent, 'wa') };
     if (!inv.rsvpAt || new Date(inv.rsvpAt) < new Date(f.rsvpAt)) {
-      var fields = { 'RSVP': f.rsvp, 'RSVP At': f.rsvpAt ? new Date(f.rsvpAt) : new Date(), 'Party Size': f.partySize, 'Maybe Reason': f.reason, 'Last Activity': new Date() };
+      fields = { 'RSVP': f.rsvp, 'RSVP At': f.rsvpAt ? new Date(f.rsvpAt) : new Date(), 'Party Size': f.partySize, 'Maybe Reason': f.reason, 'Last Activity': new Date(), 'Emails Sent': fields['Emails Sent'] };
       if (!inv.opened) { fields['Opened'] = 'Yes'; fields['First Opened'] = new Date(); }
-      setCells_(data.sheet, data.col, inv.row, fields);
     }
-    logActivity_(inv, '(merged)', 'Shared link', 'Answer from the shared link moved onto the investor\'s row: ' + f.rsvp);
-    toDelete.push(f.row);
+    setCells_(data.sheet, data.col, inv.row, fields);
+    setCells_(data.sheet, data.col, f.row, { 'Emails Sent': addTag_(f.emailsSent, 'merged') });
+    logActivity_(inv, '(merged)', 'Shared link', 'Answer from the shared link copied onto the investor\'s row: ' + f.rsvp);
+    merged++;
   });
-  toDelete.sort(function (a, b) { return b - a; }).forEach(function (r) { data.sheet.deleteRow(r); }); // bottom-up keeps row numbers valid
-  return toDelete.length;
+  return merged;
 }
 
 /** Dashboard: switch the automatic reminders off (or back on) for the ticked people. Stored as a 'noremind' tag. */
