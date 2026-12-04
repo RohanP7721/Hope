@@ -64,6 +64,11 @@ Nothing about SMS has been tested against the real Twilio service yet; only simu
 
 - **Secret view-only link** (for a boss on personal Gmail): `<Tracking URL>?view=boss&key=<VIEW_KEY>`. No login needed. It's created and renewed under Share view-only, and renewing kills the old link. `getDashboardView` sends no RSVP tokens, phones or internal flags. Notes are written with `addNoteView` and tagged "(view-only link)". The Tracking deployment must run v7+ code (PING_REPLY `jupiter-rsvp-ok-v7`).
 
+## Texas filter (built 2026-12-04)
+
+- `TEXAS_INVESTORS` in Code.gs comes from the AppFolio export (168 unique names with their cities). It's matched to guests by first + last name (`nameKey_`), because the export has no emails.
+- The dashboard's gold **Texas** chip is a switch that combines with the other filters. The city shows next to the email. Texas names not found on the guest list are listed (hover) when the switch is on. The boss view gets the city too.
+
 ## On hold (user asked to finish email invitations first; do nothing until asked)
 
 1. **Confirmation email for every tap:** anyone who taps any option gets a short "we got your answer" email, sent a few minutes later with the calendar invite, once per answer change.

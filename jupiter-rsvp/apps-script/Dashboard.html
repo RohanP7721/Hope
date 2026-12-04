@@ -448,11 +448,15 @@
   function setFilter(key) { FILTER = key; render(); }
   function setSort(key) { SORT = { key: key, dir: SORT.key === key ? -SORT.dir : 1 }; render(); }
 
+  var TEXAS_ONLY = false;
+  function toggleTexas() { TEXAS_ONLY = !TEXAS_ONLY; render(); }
+
   function visibleRows() {
     var q = $('search').value.trim().toLowerCase(), phase = $('phaseFilter').value;
     var test = FILTERS.filter(function (f) { return f[0] === FILTER; })[0][2];
     return DATA.rows.filter(function (r) {
       if (phase && r.phase !== phase) return false;
+      if (TEXAS_ONLY && !r.texas) return false;
       if (q && (r.name + ' ' + r.email).toLowerCase().indexOf(q) === -1) return false;
       return test(r);
     });
@@ -461,8 +465,10 @@
   function render() {
     if (!DATA) return;
     var phase = $('phaseFilter').value;
-    var base = DATA.rows.filter(function (r) { return !phase || r.phase === phase; });
-    $('chips').innerHTML = FILTERS.filter(function (f) { return !(VIEWER && f[0] === 'check'); }).map(function (f) {
+    var base = DATA.rows.filter(function (r) { return (!phase || r.phase === phase) && (!TEXAS_ONLY || r.texas); });
+    var texasCount = DATA.rows.filter(function (r) { return r.texas && (!phase || r.phase === phase); }).length;
+    $('chips').innerHTML = '<button class="chip ' + (TEXAS_ONLY ? 'on' : '') + '" style="' + (TEXAS_ONLY ? 'background:var(--gold);border-color:var(--gold)' : 'border-color:var(--gold)') +
+      '" onclick="toggleTexas()" title="Show only Texas investors. Works together with the other filters.">' + (TEXAS_ONLY ? '✓ ' : '') + 'Texas<span class="n">' + texasCount + '</span></button>' + FILTERS.filter(function (f) { return !(VIEWER && f[0] === 'check'); }).map(function (f) {
       var n = base.filter(f[2]).length;
       return '<button class="chip ' + (FILTER === f[0] ? 'on' : '') + '" onclick="setFilter(\'' + f[0] + '\')">' + f[1] + '<span class="n">' + n + '</span></button>';
     }).join('');
@@ -483,6 +489,11 @@
     $('tbody').innerHTML = rows.length ? rows.map(VIEWER ? viewerRowHtml : rowHtml).join('') :
       '<tr><td colspan="12" class="empty">' + (DATA.rows.length ? 'Nobody matches this view.' : 'No investors yet. Paste Name, Email and Phase into the Google Sheet.') + '</td></tr>';
     $('count').textContent = 'Showing ' + rows.length + ' of ' + DATA.rows.length + ' investors';
+    var miss = DATA.texasMissing || [];
+    if (TEXAS_ONLY && miss.length && !VIEWER) {
+      $('count').innerHTML = esc($('count').textContent) + ' · <span title="' + esc(miss.join(', ')) + '" style="text-decoration:underline dotted;cursor:help">' +
+        miss.length + ' Texas names not found in your list</span> (hover to see them)';
+    }
     if (!VIEWER) updateSelection();
   }
 
@@ -515,7 +526,7 @@
     var canTick = r.status === 'Sent';
     return '<tr>' +
       '<td>' + (canTick ? '<input type="checkbox" class="sel" data-email="' + esc(r.email) + '"' + (SELECTED[r.email] ? ' checked' : '') + ' onclick="toggleOne(this)">' : '') + '</td>' +
-      '<td><div class="name">' + esc(r.name || '—') + '</div><div class="email">' + esc(r.email || 'No email: link only') + '</div>' +
+      '<td><div class="name">' + esc(r.name || '—') + '</div><div class="email">' + esc(r.email || 'No email: link only') + (r.texas ? ' · ' + esc(r.texas) + ', TX' : '') + '</div>' +
         (r.token ? '<a href="#" class="time" style="color:var(--blue)" onclick="copyLink(\'' + esc(r.token) + '\', \'' + esc(r.name).replace(/'/g, '') + '\', ' + (r.status === 'Sent' ? 'true' : 'false') + ');return false;">Copy RSVP link</a>' : '') + '</td>' +
       '<td>' + esc(r.phase) + '</td><td>' + status + '</td><td style="font-variant-numeric:tabular-nums">' + (r.emails || '') + '</td><td>' + smsCell(r) + '</td><td>' + opened + '</td><td>' + rsvp + '</td>' +
       '<td>' + party + '</td><td>' + esc(r.rsvp === 'Maybe' ? r.reason : '') + '</td><td>' + notesCell(r) + '</td>' +
@@ -540,7 +551,7 @@
       : r.delivered ? '<span class="pill p-none">Delivered</span>' : (r.status === 'Sent' ? '<span class="pill p-none">Not yet</span>' : '');
     var label = { Yes: ['p-yes', 'Attending'], Maybe: ['p-maybe', 'Maybe'], No: ['p-no', "Can't make it"] }[r.rsvp];
     var rsvp = label ? '<span class="pill ' + label[0] + '">' + label[1] + '</span><div class="time">' + when(r.rsvpAt) + '</div>' : '<span class="time">No answer yet</span>';
-    return '<tr><td><div class="name">' + esc(r.name || '—') + '</div><div class="email">' + esc(r.email || '') + '</div></td>' +
+    return '<tr><td><div class="name">' + esc(r.name || '—') + '</div><div class="email">' + esc(r.email || '') + (r.texas ? ' · ' + esc(r.texas) + ', TX' : '') + '</div></td>' +
       '<td>' + esc(r.via) + '</td><td>' + status + '</td><td>' + opened + '</td><td>' + rsvp + '</td><td>' + partyText(r) + '</td><td>' + notesCell(r) + '</td></tr>';
   }
 

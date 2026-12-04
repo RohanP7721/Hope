@@ -1505,7 +1505,7 @@ function getViewLink(renew) {
 /** Dashboard data for the secret link: only what the view-only table shows. No RSVP tokens, phones or internal flags. */
 function getDashboardView(key) {
   if (!viewKeyOk_(key)) throw new Error('This link has expired.');
-  var guests = readGuests_().guests, notes = readNotes_();
+  var guests = readGuests_().guests, notes = readNotes_(), tx = texasMatch_(guests);
   var stats = { total: 0, sent: 0, opened: 0, realOpened: 0, yes: 0, maybe: 0, no: 0, noResponse: 0, bounced: 0, headcount: 0 };
   var rows = guests.map(function (g) {
     stats.total++;
@@ -1522,7 +1522,7 @@ function getDashboardView(key) {
     return {
       id: 'r' + g.row, name: g.name, email: g.email, phase: g.phase, status: g.status || 'Not sent', sentAt: g.sentAt,
       delivered: g.opened, realOpened: realOpened, openedAt: realOpened ? (g.rsvp && !(openedIn >= 60) ? g.rsvpAt : g.firstOpened) : '',
-      rsvp: g.rsvp, partySize: g.partySize, rsvpAt: g.rsvpAt, notes: notes[g.token] || []
+      rsvp: g.rsvp, partySize: g.partySize, rsvpAt: g.rsvpAt, notes: notes[g.token] || [], texas: tx.city[g.row] || ''
     };
   });
   return { stats: stats, rows: rows, phases: [], daysLeft: daysUntilEvent_(), updatedAt: new Date().toISOString(), tracking: { ok: true } };
@@ -2000,6 +2000,30 @@ function followUpTargets_(guests, emails) {
   return guests.filter(function (g) { return wanted[g.email] && g.status === 'Sent'; });
 }
 
+/* Texas investors (from the AppFolio export, Dec 2026). Matched to the guest list by first + last name. */
+var TEXAS_INVESTORS = [["Beemidi, Sanjeev Reddy", "Dallas"], ["Narula, Rajesh", "Dallas"], ["Aneesh", "Mckinney"], ["Bhanu Patur", "Frisco"], ["Gaurav Rana", "Frisco"], ["ISHAR FORTUNES LLC", "Frisco"], ["Vishala", "Frisco"], ["Essambattu, Sivakumar", "Coppell"], ["Agrahari, Homarjun NA", "Frisco"], ["Agrawal, Manoj Kumar", "Plano"], ["Ainampudi, Srinivasa R", "Prosper"], ["Ajmera, Sunil", "Little Elm"], ["Akolkar, Tushar Ghanshyam", "Little Elm"], ["Akram, Waseem", "Plank"], ["Alluru, Vijay", "Frisco"], ["Apuri, Sailaja", "Irving"], ["Babaria, Amit Danji", "Frisco"], ["Bafna, Rishi", "Frisco"], ["bagora, Pranav", "Frisco"], ["Balur Sankaran, Shanmugam", "Frisco"], ["Bariki, Anil Kumar", "Frisco"], ["Bhasin, Bineet Singh", "Flower Mound"], ["Bhatt, Khushbu Piyush", "Frisco"], ["Bompalli, Sreelatha", "Copper Canyon"], ["Bompalli, Srinivas", "Copper Canyon"], ["Busireddy, Ram", "Coppell"], ["Chandran, Anu", "Houston"], ["Chandran, Rajesh Khanna", "Little Elm"], ["Chaudhari, Sarvadaman Kumar", "Frisco"], ["Chidurala, Srinivas", "Frisco"], ["Chintamani, Praveen", "Frisco"], ["Choudhary, Manisha", "Austin"], ["Dachepalli, Aravind", "Mckinney"], ["Damania, Bhavesh Shantilal", "Frisco"], ["Desai, Shivam", "Hutto"], ["Dikshit, Sulaksh", "Frisco"], ["Dontula, Mallikarjun", "Flower Mound"], ["Ganesan, Ashok", "Leander"], ["Gangula, Bharath", "Frisco"], ["Garg, Rajiv", "Flower Mound"], ["Garg, Vishnu", "Allen"], ["Gopalan, Ganesh", "Frisco"], ["Gopalan, Prasanna", "Flower Mound"], ["Goyal, Subodh", "Mckinney"], ["Gudipati, Krishna Vikas", "Cypress"], ["Gudla, Ravi Chandra", "Southlake"], ["Gunda, Kishore", "Celina"], ["Gupta, Alok", "Flower Mound"], ["Gupta, Sailesh", "Plano"], ["Hegde, Vinayak", "Frisco"], ["Hirani, Neal Sharad", "Frisco"], ["Iyengar, Venkatesan P", "Frisco"], ["Jain, Anil", "Coppell"], ["Jakku, Sharathkumar reddy", "Mckinney"], ["Jayanti, Prabhakara Subramanya Srinivas", "Frisco"], ["Jayaswal, Neerav", "Prosper"], ["Jhunjhunwala, Prakash", "Colleyville"], ["Joshi, Rohan Keshav", "Frisco"], ["Kadapa, Vinay", "Frisco"], ["Kala, Vishal", "Frisco"], ["Kale, Vivek", "Frisco"], ["Kandukuri, Satish Kumar", "Frisco"], ["Kanna, Suresh", "Frisco"], ["Kanniyan, Sudhakar", "Frisco"], ["Kasula, Lavan Reddy", "Allen"], ["Katika, Laxma reddy", "Lewisville"], ["Katiyar, Praveen", "Prosper"], ["Khater, Rajat", "San Antonio"], ["Kholay, Brijesh", "Frisco"], ["Khuntia, Ashok Kumar", "Plano"], ["Kiran, Ravi", "Frisco"], ["Koli, Ram Prasad", "Mckinney"], ["Kolli, Durga Ram", "Mckinney"], ["Kolli, Shyam Prasad", "Northlake"], ["Kota, Bhagat Chandra", "Sugar Land"], ["krovvidi, Sri divya", "Frisco"], ["Kulkarni, Girish Mangesh", "Flower Mound"], ["Kumar, Sunil", "Frisco"], ["Kuninti , Varun REDDY", "Frisco"], ["Lakhani, Tanvir N", "Parker"], ["Lunia, Rupa", "Frisco"], ["Madhani, Hetal Jayantilal", "Frisco"], ["Mahadevan, Sathia Narayanan", "Austin"], ["Mahmud, Meherally", "Plano"], ["Majeti, Rajendra", "Frisco"], ["Mallireddy, Avinash", "Celina"], ["mamidala, Ravi", "Plano"], ["Mandroli, Sampatraj S Shankar", "Cedar Park"], ["Mathur, Samir S Swarup", "Frisco"], ["Meeda, Naveen Kumar", "Frisco"], ["Mel, Remy", "Little Elm"], ["Mishra, Nimisha", "Flower Mound"], ["Mohanty, Ipsit", "Sugar Land"], ["Morthala, Vijay R", "Frisco"], ["Mukherjee, Soumyabrata", "Frisco"], ["Munta, Suraj", "Southlake"], ["Munukuntla, Karthik", "Northlake"], ["Muppavarapu, Venkata Rao", "Frisco"], ["Muthyapu, Santhosh", "Frisco"], ["Nallagundla, Narendra", "Plano"], ["Nandyala, Vikram", "Frisco"], ["Narayanan, Jay NARAYANAN", "Lewisville"], ["Nayak, Prashant", "Frisco"], ["Nayyar, Ritika", "Frisco"], ["Nayyar, Sandeep", "Frisco"], ["Nelabhatla, Swathi", "Irving"], ["Nikhra, Kapil", "Frisco"], ["Nune, Rama", "Richardson"], ["Patel, Akash P", "Helotes"], ["patel, neil Priyadarshi", "Helotes"], ["Patel, Niral Priyadarshi", "Helotes"], ["Patel, Prakash", "Plano"], ["Patel, Satyam", "Frisco"], ["Patel, Sharmila Shailesh", "Helotes"], ["Pathak, Kritika", "Denton"], ["Penmetsa, Ravindra Varma", "Frisco"], ["Ponangi, Sridhar", "Coppell"], ["Popal, Mohammad Aslam", "Plano"], ["Putta, Bharath Reddy", "Frisco"], ["Qazi, Amber", "Allen"], ["Quadir, Abdul", "Sugar Land"], ["Rangaswamy, Balaji", "Frisco"], ["Rathakrishnan, Kannan", "Frisco"], ["Ravindran, arch", "Irving"], ["Reddy, Suneel", "Plano"], ["Reddy Chennareddy, Kalyan Kumar", "Frisco"], ["Reddy Gaggenapally, Sandeep Kumar", "Irving"], ["Sambu, Sridhar", "Frisco"], ["Samdaria, Amber Kumar", "Plano"], ["Sanagapally, Vamsi Krishna", "Frisco"], ["Sangal, Prateek", "Frisco"], ["Sangam, Krishna C C", "Frisco"], ["Sethi, Amit", "Frisco"], ["Settypalli, Rajesh", "Frisco"], ["SHAH, ANKIT M", "Frisco"], ["Shah, Saumil", "Frisco"], ["Shreni, Ashish Dwadash", "Frisco"], ["Shrivastava, Abhishek Kumar", "Mckinney"], ["Shukla, Mayank", "Pearland"], ["Singh, Anil", "Frisco"], ["Singh, Divya", "Frisco"], ["Singh, Harveer", "Southlake"], ["Singh, Manpreet", "Frisco"], ["Singh, Swati", "Mckinney"], ["Sinha, Abhishek Kumar", "Plano"], ["Srinivasan, Arunkumar", "Flower Mound"], ["Srinivasan, Vinod", "Mckinney"], ["Srivastava, Pragati", "Irving"], ["Tandon, Saurabh", "Irving"], ["Thangavel, Prabhakaran", "Frisco"], ["Thanneeru, Santhi", "Haslet"], ["Thavva, Venkateswara Rao", "Frisco"], ["Tondaladinne, Subahan", "Plano"], ["V, Baskar", "Sugar Land"], ["Vangala, Ratnakar Reddy", "Frisco"], ["Vankayala, Ramakrishna Janardhana", "Mckinney"], ["Varyani, Sunil", "The Hills"], ["Vemuru, Srividya", "Frisco"], ["Venugopal, Pathiri N", "Frisco"], ["Verma, Ajay", "Fort Worth"], ["Verma, Poonam", "Plano"], ["Vijayakumar, Ramya", "Plano"], ["Vishwakarma, Pragati", "Little Elm"], ["Viswanathan, Saravanan", "Frisco"], ["Warke, Amit Ghanashyam", "Frisco"], ["Yella, Taraka Bulli Phaneendra", "Lewisville"], ["Yellepeddi, Srikanth", "Allen"], ["Yerramshetty, Sagar", "Frisco"]];
+
+/** "Beemidi, Sanjeev Reddy" and "Sanjeev Reddy Beemidi" both become "sanjeev|beemidi". */
+function nameKey_(name) {
+  var n = String(name || '').toLowerCase();
+  if (n.indexOf(',') !== -1) { var parts = n.split(','); n = parts.slice(1).join(' ') + ' ' + parts[0]; }
+  var t = n.replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(function (x) { return x; });
+  return t.length ? t[0] + '|' + t[t.length - 1] : '';
+}
+
+/** Texas city for each guest row, plus the Texas names not found on the guest list. */
+function texasMatch_(guests) {
+  var cityByKey = {};
+  TEXAS_INVESTORS.forEach(function (t) { cityByKey[nameKey_(t[0])] = t[1]; });
+  var found = {}, city = {};
+  guests.forEach(function (g) {
+    var c = cityByKey[nameKey_(g.name)];
+    if (c) { city[g.row] = c; found[nameKey_(g.name)] = true; }
+  });
+  var missing = TEXAS_INVESTORS.filter(function (t) { return !found[nameKey_(t[0])]; }).map(function (t) { return t[0]; });
+  return { city: city, missing: missing };
+}
+
 /** Dashboard: switch the automatic reminders off (or back on) for the ticked people. Stored as a 'noremind' tag. */
 function setAutoReminders(emails, on) {
   requireOwner_();
@@ -2166,7 +2190,7 @@ function getDashboard() {
   }
   function secondsBetween(a, b) { return a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 1000 : null; }
 
-  var notes = readNotes_();
+  var notes = readNotes_(), tx = texasMatch_(guests);
   var rows = guests.map(function (g) {
     stats.total++;
     if (g.phase) phases[g.phase] = true;
@@ -2189,7 +2213,7 @@ function getDashboard() {
     return {
       check: check, answeredIn: answeredIn, scannerHits: ignored[g.email] || 0,
       delivered: g.opened, realOpened: opened, openedAt: openedAt, emails: emailCount_(g.emailsSent),
-      noRemind: g.emailsSent.split(',').indexOf('noremind') !== -1,
+      noRemind: g.emailsSent.split(',').indexOf('noremind') !== -1, texas: tx.city[g.row] || '',
       phone: g.phone, smsStatus: g.smsStatus, smsSentAt: g.smsSentAt,
       autoOpen: g.opened && openedIn !== null && openedIn < 60,
       id: g.token, name: g.name, email: g.email, phase: g.phase, token: g.token, notes: notes[g.token] || [],
@@ -2207,6 +2231,7 @@ function getDashboard() {
     tracking: trackingHealth_(),
     sheetUrl: SpreadsheetApp.getActive().getUrl(),
     linkBase: CONFIG.API_URL,
+    texasMissing: tx.missing,
     daysLeft: daysUntilEvent_(),
     updatedAt: new Date().toISOString()
   };
