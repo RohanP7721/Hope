@@ -40,6 +40,9 @@ var CONFIG = {
   // "Nudge" emails go only to people who got the invite this many days ago and haven't answered.
   NUDGE_AFTER_DAYS: 4,
 
+  // Short link used in WhatsApp invitations; ?name=First+Last is added per investor.
+  WHATSAPP_LINK: 'https://tinyurl.com/JupiterHolidayParty',
+
   // Reply subjects start with this, so the script can recognise RSVPs in info@'s inbox.
   RSVP_SUBJECT: 'Holiday Party RSVP',
 
@@ -112,6 +115,8 @@ var TEXT_FIELDS = [
   ['Reply to email RSVPs', 'thanks_yes', 'Yes', "Thank you, {first_name}! You're confirmed for {party}. A calendar invite is on its way, and we'll send a reminder before the day.", 'Only used when someone answers by typing a reply instead of tapping.'],
   ['Reply to email RSVPs', 'thanks_maybe', 'Maybe', "Thanks, {first_name}. We've pencilled you in and sent a calendar hold so the date doesn't slip away. Just reply \"Yes\" or \"No\" here whenever you know.", ''],
   ['Reply to email RSVPs', 'thanks_no', "Can't make it", "Thank you for letting us know, {first_name}. We'll miss you! If your plans change, just reply \"Yes\" here.", ''],
+
+  ['WhatsApp message', 'whatsapp_text', 'Message', 'Hi {first_name}, we would love to invite you and your family to the Jupiter Texas year-end Holiday Party! Saturday, Dec 12, 6 PM onwards at Elegance Ballroom, Plano TX. Please RSVP here: {link}', 'Sent from your own WhatsApp when you tap the button next to an investor. {link} becomes their personal link.'],
 
   ['Calendar invite', 'calendar_title', 'Event name', 'The Jupiter Texas Holiday Party', ''],
   ['Text message (SMS)', 'sms_text', 'Text message', 'Jupiter Texas: Hi {first_name}, you & your family are invited to our Holiday Party, Sat Dec 12, 6PM, Plano TX. RSVP: {link} Reply STOP to opt out.', 'Keep "Jupiter Texas:" at the start and "Reply STOP to opt out" at the end; US carriers require both. Avoid emojis and curly quotes: they make the text cost 2 to 3 times more.'],
@@ -880,7 +885,11 @@ function openRsvp(name, action, size, info) {
   var token;
   try {
     var data = readGuests_();
-    var existing = data.guests.filter(function (g) { return g.phase === OPEN_PHASE && g.name.toLowerCase() === name.toLowerCase(); })[0];
+    var same = function (g) { return g.name.replace(/\s+/g, ' ').trim().toLowerCase() === name.toLowerCase(); };
+    var existing = data.guests.filter(function (g) { return g.phase === OPEN_PHASE && same(g); })[0];
+    // An investor opening the WhatsApp link (name already in the link) updates their own invitation row.
+    var investors = data.guests.filter(function (g) { return g.phase !== OPEN_PHASE && same(g); });
+    if (!existing && investors.length === 1) existing = investors[0];
     if (existing) {
       token = existing.token;
       name = existing.name;
@@ -2024,6 +2033,38 @@ function texasMatch_(guests) {
   return { city: city, missing: missing };
 }
 
+/* WhatsApp: phones come from a "Phones" tab (Email, Name, Phone) imported from the contacts export. */
+function phonesByEmail_() {
+  var sheet = SpreadsheetApp.getActive().getSheetByName('Phones'), map = {};
+  if (!sheet || sheet.getLastRow() < 2) return map;
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    var e = String(r[0]).trim().toLowerCase();
+    if (e && r[2] !== '') map[e] = String(r[2]);
+  });
+  return map;
+}
+
+/** Digits for wa.me: 10-digit numbers are US (+1); longer ones are assumed to already have a country code. */
+function waPhone_(raw) {
+  var d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 10) return '1' + d;
+  return d.length >= 11 ? d : '';
+}
+
+/** Dashboard: remember that the WhatsApp invitation was opened for this investor (tag 'wa'). */
+function markWhatsApp(token) {
+  requireOwner_();
+  var found = findGuestByToken_(token);
+  if (!found) return false;
+  var g = found.guest, tags = g.emailsSent ? g.emailsSent.split(',') : [];
+  if (tags.indexOf('wa') === -1) {
+    tags.push('wa');
+    setCells_(found.sheet, found.col, g.row, { 'Emails Sent': tags.join(','), 'Last Activity': new Date() });
+  }
+  logActivity_(g, '(whatsapp opened)', 'Dashboard: ' + Session.getActiveUser().getEmail(), 'WhatsApp invitation opened to send');
+  return true;
+}
+
 /** Dashboard: switch the automatic reminders off (or back on) for the ticked people. Stored as a 'noremind' tag. */
 function setAutoReminders(emails, on) {
   requireOwner_();
@@ -2044,7 +2085,7 @@ function setAutoReminders(emails, on) {
 }
 
 function emailCount_(emailsSent) {
-  return String(emailsSent || '').split(',').filter(function (t) { return t && t !== 'noremind'; }).length;
+  return String(emailsSent || '').split(',').filter(function (t) { return t && t !== 'noremind' && t !== 'wa'; }).length;
 }
 
 /** Reminder matched to the person's answer; people who haven't answered get the original invitation. */
@@ -2190,7 +2231,7 @@ function getDashboard() {
   }
   function secondsBetween(a, b) { return a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 1000 : null; }
 
-  var notes = readNotes_(), tx = texasMatch_(guests);
+  var notes = readNotes_(), tx = texasMatch_(guests), phones = phonesByEmail_();
   var rows = guests.map(function (g) {
     stats.total++;
     if (g.phase) phases[g.phase] = true;
@@ -2214,6 +2255,7 @@ function getDashboard() {
       check: check, answeredIn: answeredIn, scannerHits: ignored[g.email] || 0,
       delivered: g.opened, realOpened: opened, openedAt: openedAt, emails: emailCount_(g.emailsSent),
       noRemind: g.emailsSent.split(',').indexOf('noremind') !== -1, texas: tx.city[g.row] || '',
+      waPhone: waPhone_(g.phone || phones[g.email] || ''), waSent: g.emailsSent.split(',').indexOf('wa') !== -1,
       phone: g.phone, smsStatus: g.smsStatus, smsSentAt: g.smsSentAt,
       autoOpen: g.opened && openedIn !== null && openedIn < 60,
       id: g.token, name: g.name, email: g.email, phase: g.phase, token: g.token, notes: notes[g.token] || [],
@@ -2232,6 +2274,7 @@ function getDashboard() {
     sheetUrl: SpreadsheetApp.getActive().getUrl(),
     linkBase: CONFIG.API_URL,
     texasMissing: tx.missing,
+    waTemplate: plain_('whatsapp_text'), waLink: CONFIG.WHATSAPP_LINK,
     daysLeft: daysUntilEvent_(),
     updatedAt: new Date().toISOString()
   };

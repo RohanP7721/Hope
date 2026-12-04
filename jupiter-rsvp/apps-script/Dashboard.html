@@ -371,6 +371,7 @@
     ['no', "Can't make it", function (r) { return r.rsvp === 'No'; }],
     ['bounced', 'Bounced', function (r) { return r.status === 'Bounced'; }],
     ['check', 'Needs checking', function (r) { return r.check; }],
+    ['wa', 'WhatsApp sent', function (r) { return r.waSent; }],
     ['notes', 'Has notes', function (r) { return r.noteCount > 0; }]
   ];
 
@@ -379,7 +380,7 @@
     ['rsvp', 'RSVP'], ['partySize', 'Party'], ['noteCount', 'Notes']
   ];
   var COLUMNS = [
-    ['name', 'Investor'], ['phase', 'Phase'], ['status', 'Invite'], ['emails', 'Emails'], ['smsStatus', 'SMS'], ['realOpened', 'Opened'],
+    ['name', 'Investor'], ['phase', 'Phase'], ['status', 'Invite'], ['emails', 'Emails'], ['waSent', 'WhatsApp'], ['smsStatus', 'SMS'], ['realOpened', 'Opened'],
     ['rsvp', 'RSVP'], ['partySize', 'Party'], ['reason', 'Maybe reason'], ['noteCount', 'Notes'], ['lastActivity', 'Last activity']
   ];
 
@@ -487,7 +488,7 @@
 
     VISIBLE = rows;
     $('tbody').innerHTML = rows.length ? rows.map(VIEWER ? viewerRowHtml : rowHtml).join('') :
-      '<tr><td colspan="12" class="empty">' + (DATA.rows.length ? 'Nobody matches this view.' : 'No investors yet. Paste Name, Email and Phase into the Google Sheet.') + '</td></tr>';
+      '<tr><td colspan="13" class="empty">' + (DATA.rows.length ? 'Nobody matches this view.' : 'No investors yet. Paste Name, Email and Phase into the Google Sheet.') + '</td></tr>';
     $('count').textContent = 'Showing ' + rows.length + ' of ' + DATA.rows.length + ' investors';
     var miss = DATA.texasMissing || [];
     if (TEXAS_ONLY && miss.length && !VIEWER) {
@@ -495,6 +496,23 @@
         miss.length + ' Texas names not found in your list</span> (hover to see them)';
     }
     if (!VIEWER) updateSelection();
+  }
+
+  function waText(r) {
+    var first = String(r.name || '').trim().split(/\s+/)[0] || 'there';
+    var link = DATA.waLink + '?name=' + String(r.name || '').trim().split(/\s+/).map(encodeURIComponent).join('+');
+    return DATA.waTemplate.replace(/\{first_name\}/g, first).replace(/\{link\}/g, link);
+  }
+  function waCell(r) {
+    if (!r.waPhone) return '<span class="time" title="No phone number in the Phones tab">—</span>';
+    var href = 'https://wa.me/' + r.waPhone + '?text=' + encodeURIComponent(waText(r));
+    return '<a class="pill" style="background:#E7F8EE;color:#128C4B;text-decoration:none" target="_blank" rel="noopener" href="' + esc(href) +
+      '" onclick="markWa(\'' + esc(r.token) + '\')">' + (r.waSent ? '✓ Sent · again' : 'Send on WhatsApp') + '</a>';
+  }
+  function markWa(token) {
+    var r = DATA.rows.filter(function (x) { return x.token === token; })[0];
+    if (r && !r.waSent) { r.waSent = true; setTimeout(render, 300); }
+    call('markWhatsApp', token).catch(function () {});
   }
 
   function smsCell(r) {
@@ -528,7 +546,7 @@
       '<td>' + (canTick ? '<input type="checkbox" class="sel" data-email="' + esc(r.email) + '"' + (SELECTED[r.email] ? ' checked' : '') + ' onclick="toggleOne(this)">' : '') + '</td>' +
       '<td><div class="name">' + esc(r.name || '—') + '</div><div class="email">' + esc(r.email || 'No email: link only') + (r.texas ? ' · ' + esc(r.texas) + ', TX' : '') + '</div>' +
         (r.token ? '<a href="#" class="time" style="color:var(--blue)" onclick="copyLink(\'' + esc(r.token) + '\', \'' + esc(r.name).replace(/'/g, '') + '\', ' + (r.status === 'Sent' ? 'true' : 'false') + ');return false;">Copy RSVP link</a>' : '') + '</td>' +
-      '<td>' + esc(r.phase) + '</td><td>' + status + '</td><td style="font-variant-numeric:tabular-nums">' + (r.emails || '') + '</td><td>' + smsCell(r) + '</td><td>' + opened + '</td><td>' + rsvp + '</td>' +
+      '<td>' + esc(r.phase) + '</td><td>' + status + '</td><td style="font-variant-numeric:tabular-nums">' + (r.emails || '') + '</td><td>' + waCell(r) + '</td><td>' + smsCell(r) + '</td><td>' + opened + '</td><td>' + rsvp + '</td>' +
       '<td>' + party + '</td><td>' + esc(r.rsvp === 'Maybe' ? r.reason : '') + '</td><td>' + notesCell(r) + '</td>' +
       '<td class="time">' + when(r.lastActivity) + '</td></tr>';
   }

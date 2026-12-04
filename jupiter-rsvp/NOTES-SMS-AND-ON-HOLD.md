@@ -69,6 +69,12 @@ Nothing about SMS has been tested against the real Twilio service yet; only simu
 - `TEXAS_INVESTORS` in Code.gs comes from the AppFolio export (168 unique names with their cities). It's matched to guests by first + last name (`nameKey_`), because the export has no emails.
 - The dashboard's gold **Texas** chip is a switch that combines with the other filters. The city shows next to the email. Texas names not found on the guest list are listed (hover) when the switch is on. The boss view gets the city too.
 
+## WhatsApp invitations from the dashboard (built 2026-12-04)
+
+- Phones live in a **Phones** tab of the sheet (Email, Name, Phone), imported from the contacts export. They're never in code, because the repo is public. They're matched to guests by email.
+- The dashboard's **WhatsApp** column has a "Send on WhatsApp" button that opens `wa.me/<number>?text=<whatsapp_text>` (editable) with `{link}` = `CONFIG.WHATSAPP_LINK?name=First+Last`. Clicking it tags the guest 'wa' (not counted as an email) and logs it. There's also a "WhatsApp sent" filter.
+- `openRsvp` now updates the investor's own row when exactly one non-friends guest has that exact name, so there are no duplicate rows. This needs the **friends** deployment on a New version.
+
 ## On hold (user asked to finish email invitations first; do nothing until asked)
 
 1. **Confirmation email for every tap:** anyone who taps any option gets a short "we got your answer" email, sent a few minutes later with the calendar invite, once per answer change.
