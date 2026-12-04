@@ -1100,7 +1100,7 @@ function sendTestSms(phone) {
 /* Tracking link health check                                          */
 /* ------------------------------------------------------------------ */
 
-var PING_REPLY = 'jupiter-rsvp-ok-v8';
+var PING_REPLY = 'jupiter-rsvp-ok-v9';
 
 /**
  * Opens the Tracking link the way an investor's phone would, and reports in plain English what's wrong.
@@ -1748,6 +1748,7 @@ function processReplies() {
   if (!lock.tryLock(1000)) return;
   try { syncCalendarInvites_(); } catch (err) { console.error('Calendar sync failed: ' + err); }
   try { syncCalendarResponses_(); } catch (err) { console.error('Calendar response sync failed: ' + err); }
+  try { mergeLinkDuplicates_(); } catch (err) { console.error('Duplicate merge failed: ' + err); }
   try {
     var owner = CONFIG.OWNER_EMAIL.toLowerCase();
     var log = replyLog_();
@@ -2045,7 +2046,11 @@ function phonesByEmail_() {
   }
   rows.forEach(function (r) {
     var e = String(r[0]).trim().toLowerCase();
-    if (e && r[2] !== '') map[e] = String(r[2]);
+    if (r[2] === '' || r[2] == null) return;
+    if (e) map[e] = String(r[2]);
+    // Rows without an email (people who answered through the shared link) are matched by name instead.
+    var k = 'name:' + nameKey_(r[1]);
+    if (k !== 'name:') map[k] = map[k] === undefined ? String(r[2]) : null; // null = two contacts share the name
   });
   return map;
 }
@@ -2069,6 +2074,36 @@ function markWhatsApp(token) {
   }
   logActivity_(g, '(whatsapp opened)', 'Dashboard: ' + Session.getActiveUser().getEmail(), 'WhatsApp invitation opened to send');
   return true;
+}
+
+/**
+ * Runs every 5 minutes: an investor who answered through the shared link gets a separate "Friends (link)" row.
+ * If its name matches exactly one investor, move the answer onto the investor's row (unless they answered later
+ * themselves) and delete the extra row, so nobody is counted twice.
+ */
+function mergeLinkDuplicates_() {
+  var data = readGuests_(), norm = function (n) { return String(n || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+  var byName = {};
+  data.guests.forEach(function (g) {
+    if (g.phase === OPEN_PHASE) return;
+    var k = norm(g.name);
+    if (k) byName[k] = byName[k] === undefined ? g : null; // null = name shared by two investors: leave alone
+  });
+  var toDelete = [];
+  data.guests.forEach(function (f) {
+    if (f.phase !== OPEN_PHASE || !f.rsvp) return;
+    var inv = byName[norm(f.name)];
+    if (!inv) return;
+    if (!inv.rsvpAt || new Date(inv.rsvpAt) < new Date(f.rsvpAt)) {
+      var fields = { 'RSVP': f.rsvp, 'RSVP At': f.rsvpAt ? new Date(f.rsvpAt) : new Date(), 'Party Size': f.partySize, 'Maybe Reason': f.reason, 'Last Activity': new Date() };
+      if (!inv.opened) { fields['Opened'] = 'Yes'; fields['First Opened'] = new Date(); }
+      setCells_(data.sheet, data.col, inv.row, fields);
+    }
+    logActivity_(inv, '(merged)', 'Shared link', 'Answer from the shared link moved onto the investor\'s row: ' + f.rsvp);
+    toDelete.push(f.row);
+  });
+  toDelete.sort(function (a, b) { return b - a; }).forEach(function (r) { data.sheet.deleteRow(r); }); // bottom-up keeps row numbers valid
+  return toDelete.length;
 }
 
 /** Dashboard: switch the automatic reminders off (or back on) for the ticked people. Stored as a 'noremind' tag. */
@@ -2251,7 +2286,8 @@ function getDashboard() {
     else if (g.status === 'Sent') stats.noResponse++;
     // An answer within 2 minutes of sending is usually a security scanner, not a person. Flag it for the team.
     var answeredIn = secondsBetween(g.sentAt, g.rsvpAt);
-    var check = !!g.rsvp && answeredIn !== null && answeredIn < 120;
+    // Shared-link rows are created at the moment of answering, so "answered seconds after sending" means nothing there.
+    var check = !!g.rsvp && g.phase !== OPEN_PHASE && answeredIn !== null && answeredIn < 120;
     if (check) stats.needsCheck++;
     var openedIn = secondsBetween(g.sentAt, g.firstOpened);
     var opened = !!realOpen[g.email] || (g.opened && openedIn !== null && openedIn >= 60) || !!g.rsvp;
@@ -2261,7 +2297,7 @@ function getDashboard() {
       check: check, answeredIn: answeredIn, scannerHits: ignored[g.email] || 0,
       delivered: g.opened, realOpened: opened, openedAt: openedAt, emails: emailCount_(g.emailsSent),
       noRemind: g.emailsSent.split(',').indexOf('noremind') !== -1, texas: tx.city[g.row] || '',
-      waPhone: waPhone_(g.phone || phones[g.email] || ''), waSent: g.emailsSent.split(',').indexOf('wa') !== -1,
+      waPhone: waPhone_(g.phone || phones[g.email] || phones['name:' + nameKey_(g.name)] || ''), waSent: g.emailsSent.split(',').indexOf('wa') !== -1,
       phone: g.phone, smsStatus: g.smsStatus, smsSentAt: g.smsSentAt,
       autoOpen: g.opened && openedIn !== null && openedIn < 60,
       id: g.token, name: g.name, email: g.email, phase: g.phase, token: g.token, notes: notes[g.token] || [],

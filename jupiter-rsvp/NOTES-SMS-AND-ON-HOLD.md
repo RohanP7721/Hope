@@ -2,7 +2,7 @@
 
 Read this first when the user says "let's continue our conversation about SMS" (or WhatsApp, texts, or the on-hold items).
 
-Last updated: 2026-11-18.
+Last updated: 2026-12-04.
 
 ## Where things stand
 
@@ -74,6 +74,8 @@ Nothing about SMS has been tested against the real Twilio service yet; only simu
 - Phones are read from a private CSV in Google Drive (`CONFIG.PHONES_FILE_ID`, owned by the connector account, shared read-only with info@), or from a **Phones** tab if one exists. The CSV holds Email, Name, Phone from the contacts export. They're never in code, because the repo is public. They're matched to guests by email.
 - The dashboard's **WhatsApp** column has a "Send on WhatsApp" button that opens `wa.me/<number>?text=<whatsapp_text>` (editable) with `{link}` = `CONFIG.WHATSAPP_LINK?name=First+Last`. Clicking it tags the guest 'wa' (not counted as an email) and logs it. There's also a "WhatsApp sent" filter.
 - `openRsvp` now updates the investor's own row when exactly one non-friends guest has that exact name, so there are no duplicate rows. This needs the **friends** deployment on a New version.
+- Rows created before that fix are merged automatically every 5 minutes (`mergeLinkDuplicates_`): a "Friends (link)" row whose name matches exactly one investor moves its answer onto the investor's row (unless the investor answered later) and is deleted. Logged in Activity as "(merged)".
+- Shared-link rows have no email, so their WhatsApp phone is matched by name (first|last) when the name is unique in the contacts file.
 
 ## On hold (user asked to finish email invitations first; do nothing until asked)
 
