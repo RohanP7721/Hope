@@ -42,6 +42,8 @@ var CONFIG = {
 
   // Short link used in WhatsApp invitations; ?name=First+Last is added per investor.
   WHATSAPP_LINK: 'https://tinyurl.com/JupiterHolidayParty',
+  // Contacts export (Email, Name, Phone) kept privately in Google Drive and shared with info@.
+  PHONES_FILE_ID: '1ALxQp2kmGdR3TRJ2S8t9g_5W06Zja4no',
 
   // Reply subjects start with this, so the script can recognise RSVPs in info@'s inbox.
   RSVP_SUBJECT: 'Holiday Party RSVP',
@@ -2035,9 +2037,13 @@ function texasMatch_(guests) {
 
 /* WhatsApp: phones come from a "Phones" tab (Email, Name, Phone) imported from the contacts export. */
 function phonesByEmail_() {
-  var sheet = SpreadsheetApp.getActive().getSheetByName('Phones'), map = {};
-  if (!sheet || sheet.getLastRow() < 2) return map;
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues().forEach(function (r) {
+  var sheet = SpreadsheetApp.getActive().getSheetByName('Phones'), map = {}, rows = [];
+  if (sheet && sheet.getLastRow() > 1) rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues();
+  else {
+    try { rows = Utilities.parseCsv(DriveApp.getFileById(CONFIG.PHONES_FILE_ID).getBlob().getDataAsString()).slice(1); }
+    catch (err) { console.error('Phones file not readable: ' + err); }
+  }
+  rows.forEach(function (r) {
     var e = String(r[0]).trim().toLowerCase();
     if (e && r[2] !== '') map[e] = String(r[2]);
   });

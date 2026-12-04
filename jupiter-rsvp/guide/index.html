@@ -119,7 +119,7 @@
       <p>Click <span class="ui">Code.gs</span> on the left. Click inside the code, press <span class="ui">Cmd + A</span> (Windows: <span class="ui">Ctrl + A</span>), then <span class="ui">Delete</span>, so it's completely empty.</p>
       <p>Press the button below, click in the empty editor, and paste (<span class="ui">Cmd + V</span> / <span class="ui">Ctrl + V</span>).</p>
       <div class="bigcopy">
-        <div class="head"><span><span class="name">Code.gs</span> <span class="meta">· 2281 lines</span></span><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
+        <div class="head"><span><span class="name">Code.gs</span> <span class="meta">· 2287 lines</span></span><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
         <pre aria-hidden="true">/**
  * Jupiter Texas Holiday Party: invitations, RSVP tracking and reminders.
  * Investors answer from inside their email: each button opens a ready-made reply to info@.
@@ -172,6 +172,8 @@ var CONFIG = {
 
   // Short link used in WhatsApp invitations; ?name=First+Last is added per investor.
   WHATSAPP_LINK: 'https://tinyurl.com/JupiterHolidayParty',
+  // Contacts export (Email, Name, Phone) kept privately in Google Drive and shared with info@.
+  PHONES_FILE_ID: '1ALxQp2kmGdR3TRJ2S8t9g_5W06Zja4no',
 
   // Reply subjects start with this, so the script can recognise RSVPs in info@'s inbox.
   RSVP_SUBJECT: 'Holiday Party RSVP',
@@ -2165,9 +2167,13 @@ function texasMatch_(guests) {
 
 /* WhatsApp: phones come from a "Phones" tab (Email, Name, Phone) imported from the contacts export. */
 function phonesByEmail_() {
-  var sheet = SpreadsheetApp.getActive().getSheetByName('Phones'), map = {};
-  if (!sheet || sheet.getLastRow() &lt; 2) return map;
-  sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues().forEach(function (r) {
+  var sheet = SpreadsheetApp.getActive().getSheetByName('Phones'), map = {}, rows = [];
+  if (sheet &amp;&amp; sheet.getLastRow() &gt; 1) rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues();
+  else {
+    try { rows = Utilities.parseCsv(DriveApp.getFileById(CONFIG.PHONES_FILE_ID).getBlob().getDataAsString()).slice(1); }
+    catch (err) { console.error('Phones file not readable: ' + err); }
+  }
+  rows.forEach(function (r) {
     var e = String(r[0]).trim().toLowerCase();
     if (e &amp;&amp; r[2] !== '') map[e] = String(r[2]);
   });

@@ -71,7 +71,7 @@ Nothing about SMS has been tested against the real Twilio service yet; only simu
 
 ## WhatsApp invitations from the dashboard (built 2026-12-04)
 
-- Phones live in a **Phones** tab of the sheet (Email, Name, Phone), imported from the contacts export. They're never in code, because the repo is public. They're matched to guests by email.
+- Phones are read from a private CSV in Google Drive (`CONFIG.PHONES_FILE_ID`, owned by the connector account, shared read-only with info@), or from a **Phones** tab if one exists. The CSV holds Email, Name, Phone from the contacts export. They're never in code, because the repo is public. They're matched to guests by email.
 - The dashboard's **WhatsApp** column has a "Send on WhatsApp" button that opens `wa.me/<number>?text=<whatsapp_text>` (editable) with `{link}` = `CONFIG.WHATSAPP_LINK?name=First+Last`. Clicking it tags the guest 'wa' (not counted as an email) and logs it. There's also a "WhatsApp sent" filter.
 - `openRsvp` now updates the investor's own row when exactly one non-friends guest has that exact name, so there are no duplicate rows. This needs the **friends** deployment on a New version.
 
