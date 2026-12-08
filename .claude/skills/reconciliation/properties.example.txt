@@ -1,0 +1,9 @@
+# One Appfolio "Investment" name per line (copy from the Appfolio export). Lines starting with # are ignored.
+Jupiter 3 Unit Dollar General Portfolio
+Jupiter 7 Unit Access Medical Clinic Portfolio
+Jupiter 7 Unit DG Portfolio
+Jupiter DaVita Medical Opportunity
+Jupiter Dollar General, Athens, IL
+Jupiter Dollar General, Galva, IL
+Jupiter Gulf Coast Medical Tower Opportunity,MS
+Jupiter Multi-Tenant Medical Building, New Berlin WI
