@@ -1101,7 +1101,7 @@ function sendTestSms(phone) {
 /* Tracking link health check                                          */
 /* ------------------------------------------------------------------ */
 
-var PING_REPLY = 'jupiter-rsvp-ok-v10';
+var PING_REPLY = 'jupiter-rsvp-ok-v11';
 
 /**
  * Opens the Tracking link the way an investor's phone would, and reports in plain English what's wrong.
@@ -1750,6 +1750,7 @@ function processReplies() {
   try { syncCalendarInvites_(); } catch (err) { console.error('Calendar sync failed: ' + err); }
   try { syncCalendarResponses_(); } catch (err) { console.error('Calendar response sync failed: ' + err); }
   try { mergeLinkDuplicates_(); } catch (err) { console.error('Duplicate merge failed: ' + err); }
+  try { clearScannerBursts_(); } catch (err) { console.error('Scanner clean-up failed: ' + err); }
   try {
     var owner = CONFIG.OWNER_EMAIL.toLowerCase();
     var log = replyLog_();
@@ -2106,6 +2107,43 @@ function mergeLinkDuplicates_() {
     merged++;
   });
   return merged;
+}
+
+/**
+ * Runs every 5 minutes. Scanners press several buttons at the same moment, so a few taps can slip past the
+ * per-tap check in tapRsvp before the earlier ones are logged. Afterwards it's clear: 3+ different buttons
+ * within BURST_SECONDS. If the guest's current answer was saved inside that burst, it came from the scanner: clear it.
+ * Only looks at the last 30 minutes, so answers from before this check existed are never touched.
+ */
+function clearScannerBursts_() {
+  var sheet = activitySheet_(), last = sheet.getLastRow();
+  if (last < 2) return 0;
+  var start = Math.max(2, last - 2000), since = Date.now() - 30 * 60 * 1000, taps = {};
+  sheet.getRange(start, 1, last - start + 1, 4).getValues().forEach(function (r) {
+    if (!(r[0] instanceof Date) || r[0].getTime() < since || String(r[3]).charAt(0) === '(') return;
+    var e = String(r[2]).toLowerCase();
+    if (e) (taps[e] = taps[e] || []).push({ t: r[0].getTime(), a: String(r[3]).replace(' (shared link)', '') });
+  });
+  var data = null, cleared = 0;
+  Object.keys(taps).forEach(function (e) {
+    var list = taps[e].sort(function (x, y) { return x.t - y.t; }), from = null, to = null;
+    list.forEach(function (x) {
+      var win = list.filter(function (y) { return y.t >= x.t && y.t - x.t <= BURST_SECONDS * 1000; });
+      var kinds = {}; win.forEach(function (y) { kinds[y.a] = true; });
+      if (Object.keys(kinds).length >= 3) { from = from === null ? x.t : Math.min(from, x.t); to = Math.max(to || 0, win[win.length - 1].t); }
+    });
+    if (from === null) return;
+    data = data || readGuests_();
+    var g = data.guests.filter(function (x) { return x.email === e; })[0];
+    if (!g || !g.rsvpAt) return;
+    var at = new Date(g.rsvpAt).getTime();
+    if (at < from - 5000 || at > to + 5000) return; // answered on their own after the burst: keep it
+    setCells_(data.sheet, data.col, g.row, { 'RSVP': '', 'RSVP At': '', 'Party Size': '', 'Maybe Reason': '' });
+    if (g.eventId) { removeCalendarInvite_(g.eventId); setCells_(data.sheet, data.col, g.row, { 'Calendar Event ID': '' }); }
+    logActivity_(g, '(scanner clean-up)', '', 'Answer cleared: it came from ' + Object.keys(taps[e]).length + ' scanner taps, not a person');
+    cleared++;
+  });
+  return cleared;
 }
 
 /** Dashboard: switch the automatic reminders off (or back on) for the ticked people. Stored as a 'noremind' tag. */

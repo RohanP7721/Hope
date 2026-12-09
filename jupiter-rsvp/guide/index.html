@@ -97,8 +97,8 @@
   <ol class="steps" style="--start:0">
     <li class="step" data-id="v10a"><button class="tick">Mark done</button>
       <p>Open the sheet <span class="arrow">→</span> <span class="ui">Extensions</span> <span class="arrow">→</span> <span class="ui">Apps Script</span>. Click <span class="ui">Code.gs</span>, select everything (<span class="ui">Cmd + A</span>), press the button, paste over it (<span class="ui">Cmd + V</span>), save (<span class="ui">Cmd + S</span>).</p>
-      <div class="copyrow"><code>Code.gs · 2325 lines</code><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
-      <p class="tip"><b>Check:</b> press <span class="ui">Cmd + F</span> and search <code>ok-v10</code>. If it's found, you have the right one.</p>
+      <div class="copyrow"><code>Code.gs · 2363 lines</code><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
+      <p class="tip"><b>Check:</b> press <span class="ui">Cmd + F</span> and search <code>ok-v11</code>. If it's found, you have the right one.</p>
     </li>
     <li class="step" data-id="v10b"><button class="tick">Mark done</button>
       <p>Click <span class="ui">Dashboard.html</span>, select everything, paste this over it, save.</p>
@@ -153,7 +153,7 @@
       <p>Click <span class="ui">Code.gs</span> on the left. Click inside the code, press <span class="ui">Cmd + A</span> (Windows: <span class="ui">Ctrl + A</span>), then <span class="ui">Delete</span>, so it's completely empty.</p>
       <p>Press the button below, click in the empty editor, and paste (<span class="ui">Cmd + V</span> / <span class="ui">Ctrl + V</span>).</p>
       <div class="bigcopy">
-        <div class="head"><span><span class="name">Code.gs</span> <span class="meta">· 2325 lines</span></span><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
+        <div class="head"><span><span class="name">Code.gs</span> <span class="meta">· 2363 lines</span></span><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
         <pre aria-hidden="true">/**
  * Jupiter Texas Holiday Party: invitations, RSVP tracking and reminders.
  * Investors answer from inside their email: each button opens a ready-made reply to info@.
@@ -1265,7 +1265,7 @@ function sendTestSms(phone) {
 /* Tracking link health check                                          */
 /* ------------------------------------------------------------------ */
 
-var PING_REPLY = 'jupiter-rsvp-ok-v10';
+var PING_REPLY = 'jupiter-rsvp-ok-v11';
 
 /**
  * Opens the Tracking link the way an investor's phone would, and reports in plain English what's wrong.
@@ -1914,6 +1914,7 @@ function processReplies() {
   try { syncCalendarInvites_(); } catch (err) { console.error('Calendar sync failed: ' + err); }
   try { syncCalendarResponses_(); } catch (err) { console.error('Calendar response sync failed: ' + err); }
   try { mergeLinkDuplicates_(); } catch (err) { console.error('Duplicate merge failed: ' + err); }
+  try { clearScannerBursts_(); } catch (err) { console.error('Scanner clean-up failed: ' + err); }
   try {
     var owner = CONFIG.OWNER_EMAIL.toLowerCase();
     var log = replyLog_();
@@ -2270,6 +2271,43 @@ function mergeLinkDuplicates_() {
     merged++;
   });
   return merged;
+}
+
+/**
+ * Runs every 5 minutes. Scanners press several buttons at the same moment, so a few taps can slip past the
+ * per-tap check in tapRsvp before the earlier ones are logged. Afterwards it's clear: 3+ different buttons
+ * within BURST_SECONDS. If the guest's current answer was saved inside that burst, it came from the scanner: clear it.
+ * Only looks at the last 30 minutes, so answers from before this check existed are never touched.
+ */
+function clearScannerBursts_() {
+  var sheet = activitySheet_(), last = sheet.getLastRow();
+  if (last &lt; 2) return 0;
+  var start = Math.max(2, last - 2000), since = Date.now() - 30 * 60 * 1000, taps = {};
+  sheet.getRange(start, 1, last - start + 1, 4).getValues().forEach(function (r) {
+    if (!(r[0] instanceof Date) || r[0].getTime() &lt; since || String(r[3]).charAt(0) === '(') return;
+    var e = String(r[2]).toLowerCase();
+    if (e) (taps[e] = taps[e] || []).push({ t: r[0].getTime(), a: String(r[3]).replace(' (shared link)', '') });
+  });
+  var data = null, cleared = 0;
+  Object.keys(taps).forEach(function (e) {
+    var list = taps[e].sort(function (x, y) { return x.t - y.t; }), from = null, to = null;
+    list.forEach(function (x) {
+      var win = list.filter(function (y) { return y.t &gt;= x.t &amp;&amp; y.t - x.t &lt;= BURST_SECONDS * 1000; });
+      var kinds = {}; win.forEach(function (y) { kinds[y.a] = true; });
+      if (Object.keys(kinds).length &gt;= 3) { from = from === null ? x.t : Math.min(from, x.t); to = Math.max(to || 0, win[win.length - 1].t); }
+    });
+    if (from === null) return;
+    data = data || readGuests_();
+    var g = data.guests.filter(function (x) { return x.email === e; })[0];
+    if (!g || !g.rsvpAt) return;
+    var at = new Date(g.rsvpAt).getTime();
+    if (at &lt; from - 5000 || at &gt; to + 5000) return; // answered on their own after the burst: keep it
+    setCells_(data.sheet, data.col, g.row, { 'RSVP': '', 'RSVP At': '', 'Party Size': '', 'Maybe Reason': '' });
+    if (g.eventId) { removeCalendarInvite_(g.eventId); setCells_(data.sheet, data.col, g.row, { 'Calendar Event ID': '' }); }
+    logActivity_(g, '(scanner clean-up)', '', 'Answer cleared: it came from ' + Object.keys(taps[e]).length + ' scanner taps, not a person');
+    cleared++;
+  });
+  return cleared;
 }
 
 /** Dashboard: switch the automatic reminders off (or back on) for the ticked people. Stored as a 'noremind' tag. */

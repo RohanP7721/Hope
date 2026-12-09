@@ -83,3 +83,10 @@ Nothing about SMS has been tested against the real Twilio service yet; only simu
 2. **Team summary calendar event:** one event on info@'s calendar with no guests, showing a live headcount and the attendee list. Keep per-guest events for investors, for privacy and to avoid spamming them with "updated invitation" emails. Recommended over one shared event.
 3. **Rename sheet columns:** "Opened" becomes "Email arrived" and "Open Count" becomes "Times loaded", because the team confused Opened=Yes with an RSVP.
 4. **Grey out the Send button** when the daily Gmail limit is 0.
+
+## Scanner leak found (2026-12-09)
+
+- Activity log showed ~33 investors whose answers came from scanner bursts (every button within seconds, Windows Chrome UAs 151-155) on Nov 17/19 that still got saved: parallel taps slip past tapRsvp's per-tap check. These inflated the headcount (~54 seats).
+- Dec 9 22:23-22:25: a Windows browser set 19 of those fake-Yes investors to "Can't make it", one tap each. User says someone on the team may have been in info@'s mail.
+- Fix (v11): `clearScannerBursts_` in the 5-minute trigger clears an answer saved inside a 3+-button burst (last 30 minutes only).
+- Pending user decision: reset the 21 burst-affected investors to "no answer" (they never really answered) instead of Yes or Can't make it.
