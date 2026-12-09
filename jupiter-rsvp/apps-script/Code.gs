@@ -1101,7 +1101,7 @@ function sendTestSms(phone) {
 /* Tracking link health check                                          */
 /* ------------------------------------------------------------------ */
 
-var PING_REPLY = 'jupiter-rsvp-ok-v11';
+var PING_REPLY = 'jupiter-rsvp-ok-v12';
 
 /**
  * Opens the Tracking link the way an investor's phone would, and reports in plain English what's wrong.
@@ -1177,6 +1177,17 @@ function tapPage_(token, action, size, preview) {
 var ACTIVITY_SHEET = 'Activity log';
 var SCANNER_UA = /headless|phantomjs|bot\b|crawler|spider|slurp|preview|scanner|safelinks|safe links|defender|mimecast|proofpoint|barracuda|forcepoint|symantec|trendmicro|sophos|python|curl|wget|java\/|go-http|okhttp|axios|node-fetch/i;
 var BURST_SECONDS = 60;
+var FRESH_EMAIL_SECONDS = 180;
+
+/** True if we emailed this guest in the last few seconds (Activity log "(email sent)" rows). */
+function sentWithin_(email, seconds) {
+  var sheet = activitySheet_(), last = sheet.getLastRow();
+  if (last < 2 || !email) return false;
+  var start = Math.max(2, last - 600), cutoff = Date.now() - seconds * 1000;
+  return sheet.getRange(start, 1, last - start + 1, 4).getValues().some(function (r) {
+    return r[3] === '(email sent)' && String(r[2]).toLowerCase() === email && r[0] instanceof Date && r[0].getTime() >= cutoff;
+  });
+}
 
 function activitySheet_() {
   var ss = SpreadsheetApp.getActive();
@@ -1231,7 +1242,13 @@ function tapRsvp(token, action, size, info) {
       logActivity_(g, label, device, 'Ignored: automatic link checker, not a person');
       return publicGuest_(g, { calendar: 'none', ignored: true });
     }
-    // 2. Scanners that hide it press several different buttons within seconds. A person taps one.
+    // 2. Security scanners click every link the moment an email arrives (seen on Dec 9: 20 taps within
+    //    seconds of the 3-day reminder). A person needs longer than that to open the email and decide.
+    if (sentWithin_(g.email, FRESH_EMAIL_SECONDS)) {
+      logActivity_(g, label, device, 'Ignored: tapped within ' + FRESH_EMAIL_SECONDS + ' seconds of our email arriving (email security scanner)');
+      return publicGuest_(g, { calendar: 'none', ignored: true });
+    }
+    // 3. Scanners that hide it press several different buttons within seconds. A person taps one.
     var recent = recentTaps_(g.email, BURST_SECONDS);
     var answers = {};
     recent.forEach(function (r) { answers[r[3]] = true; });
@@ -2266,6 +2283,7 @@ function sendReminders_() {
     try {
       sendEmail_(g.email, buildReminderEmail(g, daysLeft));
       setCells_(data.sheet, data.col, g.row, { 'Emails Sent': addTag_(g.emailsSent, tag) });
+      logActivity_(g, '(email sent)', '', 'Automatic reminder sent (' + (g.rsvp || 'no answer yet') + ')');
       budget--;
     } catch (err) { console.error('Reminder failed for ' + g.email + ': ' + err); }
   });

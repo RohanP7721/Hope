@@ -90,3 +90,4 @@ Nothing about SMS has been tested against the real Twilio service yet; only simu
 - Dec 9 22:23-22:25: a Windows browser set 19 of those fake-Yes investors to "Can't make it", one tap each. User says someone on the team may have been in info@'s mail.
 - Fix (v11): `clearScannerBursts_` in the 5-minute trigger clears an answer saved inside a 3+-button burst (last 30 minutes only).
 - Pending user decision: reset the 21 burst-affected investors to "no answer" (they never really answered) instead of Yes or Can't make it.
+- Correction: the Dec 9 22:23 clicks were NOT the team. They came seconds after the automatic 3-day reminder (sendReminders_ fired then) and were the recipients' email scanners clicking links. v12: automatic reminders now log "(email sent)", and tapRsvp ignores any tap within FRESH_EMAIL_SECONDS (180) of an email to that guest.
