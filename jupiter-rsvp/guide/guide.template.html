@@ -91,6 +91,40 @@
   <p class="intro">Investors get the invitation in their email and answer with one tap: Just me, Me +1, Me +2, Me +3 or more, Maybe or Can't make it. A short "You're in!" confirmation opens, the answer lands on your dashboard, and a calendar invite follows. Nothing for you to host. Follow the steps in order and tap <strong>Mark done</strong> as you go; this page remembers where you were.</p>
   <div class="progress"><div class="track"><div class="fill" id="fill"></div></div><span id="ptext">0 of 0 done</span></div>
 
+  <!-- FINAL UPDATE -->
+  <h2><b>Final update</b> Already set up? Do only this <span class="who">5 min</span></h2>
+  <p>Everything is already running. These steps put the latest version on all three links. Do them in the info@ Chrome window.</p>
+  <ol class="steps" style="--start:0">
+    <li class="step" data-id="v10a"><button class="tick">Mark done</button>
+      <p>Open the sheet <span class="arrow">→</span> <span class="ui">Extensions</span> <span class="arrow">→</span> <span class="ui">Apps Script</span>. Click <span class="ui">Code.gs</span>, select everything (<span class="ui">Cmd + A</span>), press the button, paste over it (<span class="ui">Cmd + V</span>), save (<span class="ui">Cmd + S</span>).</p>
+      <div class="copyrow"><code>Code.gs · {{CODE_LINES}} lines</code><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
+      <p class="tip"><b>Check:</b> press <span class="ui">Cmd + F</span> and search <code>ok-v10</code>. If it's found, you have the right one.</p>
+    </li>
+    <li class="step" data-id="v10b"><button class="tick">Mark done</button>
+      <p>Click <span class="ui">Dashboard.html</span>, select everything, paste this over it, save.</p>
+      <div class="copyrow"><code>Dashboard.html · {{DASH_LINES}} lines</code><button class="copy" data-src="dash-html">Copy all of Dashboard.html</button></div>
+    </li>
+    <li class="step" data-id="v10c"><button class="tick">Mark done</button>
+      <p><span class="ui">Deploy</span> <span class="arrow">→</span> <span class="ui">Manage deployments</span>. Do this for <strong>each of the three</strong> below: click it on the left, click the <span class="ui">✎ pencil</span>, set Version to <span class="ui">New version</span>, click <span class="ui">Deploy</span>.</p>
+      <ul>
+        <li><strong>Your dashboard</strong>: ID starts <code>AKfycbx67</code>. Access stays <em>Anyone within HABG Texas LLC</em>.</li>
+        <li><strong>Friends link</strong>: ID starts <code>AKfycbzQvw</code>. Access stays <em>Anyone</em>.</li>
+        <li><strong>Boss View</strong>: ID starts <code>AKfycbzd0</code>. Access stays <em>Anyone</em>. <b>This one is still on the old version.</b></li>
+      </ul>
+      <p class="tip"><b>Don't touch</b> any other deployment, and never change "Who has access". The links don't change when you do New version.</p>
+    </li>
+    <li class="step" data-id="v10d"><button class="tick">Mark done</button>
+      <p><strong>Your links</strong> (same as before):</p>
+      <ul>
+        <li><strong>Friends / WhatsApp invite:</strong> the dashboard's Send on WhatsApp button fills this in for you.</li>
+      </ul>
+      <div class="copyrow"><code>https://tinyurl.com/JupiterHolidayParty</code><button class="copy" data-text="https://tinyurl.com/JupiterHolidayParty">Copy</button></div>
+      <ul><li><strong>Boss view-only</strong> (opens with any Gmail, or none):</li></ul>
+      <div class="copyrow"><code>https://tinyurl.com/JupiterRSVPBoard-5ba4e6</code><button class="copy" data-text="https://tinyurl.com/JupiterRSVPBoard-5ba4e6">Copy</button></div>
+      <ul><li><strong>Your dashboard:</strong> the bookmark you already use (the <code>AKfycbx67</code> link, opened while signed in as info@). Don't share this one.</li></ul>
+    </li>
+  </ol>
+
   <!-- PART A -->
   <h2><b>Part A</b> A new sheet in info@ <span class="who">3 min</span></h2>
   <ol class="steps" style="--start:0">
