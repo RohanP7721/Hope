@@ -97,12 +97,12 @@
   <ol class="steps" style="--start:0">
     <li class="step" data-id="v10a"><button class="tick">Mark done</button>
       <p>Open the sheet <span class="arrow">→</span> <span class="ui">Extensions</span> <span class="arrow">→</span> <span class="ui">Apps Script</span>. Click <span class="ui">Code.gs</span>, select everything (<span class="ui">Cmd + A</span>), press the button, paste over it (<span class="ui">Cmd + V</span>), save (<span class="ui">Cmd + S</span>).</p>
-      <div class="copyrow"><code>Code.gs · 2393 lines</code><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
-      <p class="tip"><b>Check:</b> press <span class="ui">Cmd + F</span> and search <code>ok-v13</code>. If it's found, you have the right one.</p>
+      <div class="copyrow"><code>Code.gs · 2432 lines</code><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
+      <p class="tip"><b>Check:</b> press <span class="ui">Cmd + F</span> and search <code>ok-v14</code>. If it's found, you have the right one.</p>
     </li>
     <li class="step" data-id="v10b"><button class="tick">Mark done</button>
       <p>Click <span class="ui">Dashboard.html</span>, select everything, paste this over it, save.</p>
-      <div class="copyrow"><code>Dashboard.html · 1004 lines</code><button class="copy" data-src="dash-html">Copy all of Dashboard.html</button></div>
+      <div class="copyrow"><code>Dashboard.html · 1018 lines</code><button class="copy" data-src="dash-html">Copy all of Dashboard.html</button></div>
     </li>
     <li class="step" data-id="v10c"><button class="tick">Mark done</button>
       <p><span class="ui">Deploy</span> <span class="arrow">→</span> <span class="ui">Manage deployments</span>. Do this for <strong>each of the three</strong> below: click it on the left, click the <span class="ui">✎ pencil</span>, set Version to <span class="ui">New version</span>, click <span class="ui">Deploy</span>.</p>
@@ -153,7 +153,7 @@
       <p>Click <span class="ui">Code.gs</span> on the left. Click inside the code, press <span class="ui">Cmd + A</span> (Windows: <span class="ui">Ctrl + A</span>), then <span class="ui">Delete</span>, so it's completely empty.</p>
       <p>Press the button below, click in the empty editor, and paste (<span class="ui">Cmd + V</span> / <span class="ui">Ctrl + V</span>).</p>
       <div class="bigcopy">
-        <div class="head"><span><span class="name">Code.gs</span> <span class="meta">· 2393 lines</span></span><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
+        <div class="head"><span><span class="name">Code.gs</span> <span class="meta">· 2432 lines</span></span><button class="copy" data-src="code-gs">Copy all of Code.gs</button></div>
         <pre aria-hidden="true">/**
  * Jupiter Texas Holiday Party: invitations, RSVP tracking and reminders.
  * Investors answer from inside their email: each button opens a ready-made reply to info@.
@@ -263,6 +263,11 @@ var TEXT_FIELDS = [
   ['Reminder: said Yes', 'reminder_yes_headline', 'Big heading', 'See you {when}!', ''],
   ['Reminder: said Yes', 'reminder_yes_body', 'Message', 'Just a reminder that the Jupiter Texas Holiday Party is {when}. We have you down for {party}. Family and friends are welcome.', '{party} becomes "just you", "2 people", "3 people" or "4 or more people".'],
 
+  ['Event reminder (no buttons)', 'event_subject', 'Subject line', 'This Saturday, December 12: Jupiter Texas Holiday Party', 'Sent only from the dashboard: tick people, Send reminder, "Event reminder".'],
+  ['Event reminder (no buttons)', 'event_headline', 'Big heading', 'See you this Saturday!', ''],
+  ['Event reminder (no buttons)', 'event_body', 'Message', 'A quick reminder that the Jupiter Texas Holiday Party is this **Saturday, December 12, from 6 PM**. We look forward to celebrating the year with you and your family.', ''],
+  ['Event reminder (no buttons)', 'event_party_line', 'Extra line for people attending', 'We have you down for {party}.', 'Only added for people who said Yes.'],
+
   ['Reminder: said Maybe', 'reminder_maybe_subject', 'Subject line', 'Still deciding? The Jupiter Texas Holiday Party is {when}', ''],
   ['Reminder: said Maybe', 'reminder_maybe_headline', 'Big heading', 'Still deciding?', ''],
   ['Reminder: said Maybe', 'reminder_maybe_body', 'Message', 'The Jupiter Texas Holiday Party is {when} and we would still love to have you there. Let us know when you can, it helps us plan seating and food.', ''],
@@ -283,6 +288,7 @@ var TEXT_FIELDS = [
   ['Reply to email RSVPs', 'thanks_no', "Can't make it", "Thank you for letting us know, {first_name}. We'll miss you! If your plans change, just reply \"Yes\" here.", ''],
 
   ['WhatsApp message', 'whatsapp_text', 'Message', 'Hi {first_name}, we would love to invite you and your family to the Jupiter Texas year-end Holiday Party! Saturday, Dec 12, 6 PM onwards at Elegance Ballroom, Plano TX. Please RSVP here: {link}', 'Sent from your own WhatsApp when you tap the button next to an investor. {link} becomes their personal link.'],
+  ['WhatsApp message', 'whatsapp_reminder_text', 'Reminder for people attending', 'Hi {first_name}, a quick reminder: we look forward to seeing you and your family at the Jupiter Texas Holiday Party!\n\n📅 {date}\n🕕 {time}\n📍 {venue}\n{address}\n\nMap: {map}\n\nSee you there!', 'The second WhatsApp button, shown only for people attending. {date}, {time}, {venue} and {address} come from Event details; {map} is the Google Maps link.'],
 
   ['Calendar invite', 'calendar_title', 'Event name', 'The Jupiter Texas Holiday Party', ''],
   ['Text message (SMS)', 'sms_text', 'Text message', 'Jupiter Texas: Hi {first_name}, you &amp; your family are invited to our Holiday Party, Sat Dec 12, 6PM, Plano TX. RSVP: {link} Reply STOP to opt out.', 'Keep "Jupiter Texas:" at the start and "Reply STOP to opt out" at the end; US carriers require both. Avoid emojis and curly quotes: they make the text cost 2 to 3 times more.'],
@@ -595,6 +601,29 @@ function buildReminderEmail(guest, daysLeft) {
     text: plain_('invite_greeting', vars) + '\n\n' + plain_(kind + 'body', vars) + '\n\nWhen: ' + e.DATE_LABEL + ', ' + e.TIME_LABEL +
       '\nWhere: ' + e.VENUE_NAME + ', ' + e.VENUE_ADDRESS + '\n\n' +
       (isMaybe || isNo ? textButtons_() : 'Plans changed? Just reply to this email and let us know.') + '\n\n' + plain_('signoff')
+  };
+}
+
+/** Plain "the party is on Saturday" reminder: date, time and place only, no RSVP buttons. */
+function buildEventReminderEmail(guest) {
+  var c = EMAIL_COLORS, e = event_();
+  var vars = { first_name: firstName_(guest.name), party: partyWords_(guest.partySize || '1') };
+  var yes = guest.rsvp === 'Yes', subject = plain_('event_subject', vars);
+  var body = '' +
+'&lt;tr&gt;&lt;td class="pad" style="padding:40px 48px 8px;text-align:center;"&gt;' +
+  '&lt;div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:3px;color:' + c.muted + ';"&gt;JUPITER TEXAS &amp;middot; HOLIDAY PARTY&lt;/div&gt;' +
+  '&lt;div class="h1" style="font-family:Georgia,\'Times New Roman\',serif;font-size:38px;line-height:46px;color:' + c.gold + ';padding:14px 0 0;"&gt;' + TH_('event_headline', vars) + '&lt;/div&gt;' +
+'&lt;/td&gt;&lt;/tr&gt;' +
+'&lt;tr&gt;&lt;td class="pad" style="padding:24px 48px 8px;"&gt;' +
+  paragraph_(TH_('invite_greeting', vars)) + paragraphs_('event_body', vars) + (yes ? paragraphs_('event_party_line', vars) : '') +
+'&lt;/td&gt;&lt;/tr&gt;' +
+'&lt;tr&gt;&lt;td class="pad" style="padding:8px 48px 24px;"&gt;' + detailsBlock_() + '&lt;/td&gt;&lt;/tr&gt;' +
+  signoffRow_();
+  return {
+    subject: subject,
+    html: emailShell_({ title: subject, preheader: e.DATE_LABEL + ', ' + e.TIME_LABEL + ', ' + e.VENUE_ADDRESS, body: body, pixel: null }),
+    text: plain_('invite_greeting', vars) + '\n\n' + plain_('event_body', vars) + (yes ? '\n' + plain_('event_party_line', vars) : '') +
+      '\n\nWhen: ' + e.DATE_LABEL + ', ' + e.TIME_LABEL + '\nWhere: ' + e.VENUE_NAME + ', ' + e.VENUE_ADDRESS + '\n\n' + plain_('signoff')
   };
 }
 
@@ -1266,7 +1295,7 @@ function sendTestSms(phone) {
 /* Tracking link health check                                          */
 /* ------------------------------------------------------------------ */
 
-var PING_REPLY = 'jupiter-rsvp-ok-v13';
+var PING_REPLY = 'jupiter-rsvp-ok-v14';
 
 /**
  * Opens the Tracking link the way an investor's phone would, and reports in plain English what's wrong.
@@ -2144,6 +2173,7 @@ function getEmailPreview(kind, overrides) {
   CONFIG.POSTER_SRC = posterDataUrl_(); // previews can't show the embedded poster, so use a copy
   var demo = { name: 'Raj Mehta', token: TEST_TOKEN, rsvp: kind === 'reminder-maybe' ? 'Maybe' : kind === 'reminder-no' ? 'No' : 'Yes', partySize: '3' };
   if (kind === 'nudge') return buildNudgeEmail(demo).html;
+  if (kind === 'event') return buildEventReminderEmail(demo).html;
   if (kind &amp;&amp; kind.indexOf('reminder') === 0) return buildReminderEmail(demo, Math.max(1, daysUntilEvent_())).html;
   if (kind &amp;&amp; kind.indexOf('page-') === 0) {
     var rsvp = { 'page-yes': 'Yes', 'page-maybe': 'Maybe', 'page-no': 'No' }[kind];
@@ -2257,17 +2287,17 @@ function waPhone_(raw) {
   return d.length &gt;= 11 ? d : '';
 }
 
-/** Dashboard: remember that the WhatsApp invitation was opened for this investor (tag 'wa'). */
-function markWhatsApp(token) {
+/** Dashboard: remember that a WhatsApp message was opened for this investor: tag 'wa' (invitation) or 'war' (reminder). */
+function markWhatsApp(token, kind) {
   requireOwner_();
   var found = findGuestByToken_(token);
   if (!found) return false;
-  var g = found.guest, tags = g.emailsSent ? g.emailsSent.split(',') : [];
-  if (tags.indexOf('wa') === -1) {
-    tags.push('wa');
+  var g = found.guest, tags = g.emailsSent ? g.emailsSent.split(',') : [], tag = kind === 'reminder' ? 'war' : 'wa';
+  if (tags.indexOf(tag) === -1) {
+    tags.push(tag);
     setCells_(found.sheet, found.col, g.row, { 'Emails Sent': tags.join(','), 'Last Activity': new Date() });
   }
-  logActivity_(g, '(whatsapp opened)', 'Dashboard: ' + Session.getActiveUser().getEmail(), 'WhatsApp invitation opened to send');
+  logActivity_(g, '(whatsapp opened)', 'Dashboard: ' + Session.getActiveUser().getEmail(), (tag === 'war' ? 'WhatsApp reminder' : 'WhatsApp invitation') + ' opened to send');
   return true;
 }
 
@@ -2359,7 +2389,7 @@ function setAutoReminders(emails, on) {
 }
 
 function emailCount_(emailsSent) {
-  return String(emailsSent || '').split(',').filter(function (t) { return t &amp;&amp; t !== 'noremind' &amp;&amp; t !== 'wa'; }).length;
+  return String(emailsSent || '').split(',').filter(function (t) { return t &amp;&amp; t !== 'noremind' &amp;&amp; t !== 'wa' &amp;&amp; t !== 'war'; }).length;
 }
 
 /** Reminder matched to the person's answer; people who haven't answered get the original invitation. */
@@ -2378,6 +2408,15 @@ function sendFollowUpBatch(emails, mode) {
     var data = readGuests_(), list = followUpTargets_(data.guests, emails).slice(0, SEND_BATCH), sent = 0;
     list.forEach(function (g) {
       try {
+        if (mode === 'event') {
+          sendEmail_(g.email, buildEventReminderEmail(g));
+          // '1d' too: they just got a reminder, so the automatic day-before one skips them.
+          setCells_(data.sheet, data.col, g.row, { 'Emails Sent': addTag_(addTag_(g.emailsSent, 'event'), '1d') });
+          logActivity_(g, '(email sent)', '', 'Event reminder sent, no buttons (' + (g.rsvp || 'no answer yet') + ')');
+          sent++;
+          SpreadsheetApp.flush();
+          return;
+        }
         var reminder = mode !== 'invite';
         sendEmail_(g.email, reminder ? matchedEmail_(g) : buildInviteEmail(g));
         setCells_(data.sheet, data.col, g.row, { 'Emails Sent': (g.emailsSent ? g.emailsSent + ',' : '') + (reminder ? 'reminder' : 'followup') });
@@ -2531,7 +2570,7 @@ function getDashboard() {
       check: check, answeredIn: answeredIn, scannerHits: ignored[g.email] || 0,
       delivered: g.opened, realOpened: opened, openedAt: openedAt, emails: emailCount_(g.emailsSent),
       noRemind: g.emailsSent.split(',').indexOf('noremind') !== -1, texas: tx.city[g.row] || '',
-      waPhone: waPhone_(g.phone || phones[g.email] || phones['name:' + nameKey_(g.name)] || ''), waSent: g.emailsSent.split(',').indexOf('wa') !== -1,
+      waPhone: waPhone_(g.phone || phones[g.email] || phones['name:' + nameKey_(g.name)] || ''), waSent: g.emailsSent.split(',').indexOf('wa') !== -1, waReminded: g.emailsSent.split(',').indexOf('war') !== -1,
       phone: g.phone, smsStatus: g.smsStatus, smsSentAt: g.smsSentAt,
       autoOpen: g.opened &amp;&amp; openedIn !== null &amp;&amp; openedIn &lt; 60,
       id: g.token, name: g.name, email: g.email, phase: g.phase, token: g.token, notes: notes[g.token] || [],
@@ -2550,7 +2589,7 @@ function getDashboard() {
     sheetUrl: SpreadsheetApp.getActive().getUrl(),
     linkBase: CONFIG.API_URL,
     texasMissing: tx.missing,
-    waTemplate: plain_('whatsapp_text'), waLink: CONFIG.WHATSAPP_LINK,
+    waTemplate: plain_('whatsapp_text'), waLink: CONFIG.WHATSAPP_LINK, waReminderTemplate: plain_('whatsapp_reminder_text', { map: event_().MAP_URL }),
     daysLeft: daysUntilEvent_(),
     updatedAt: new Date().toISOString()
   };
@@ -2565,7 +2604,7 @@ function getDashboard() {
       <div class="copyrow"><code>Dashboard</code><button class="copy" data-text="Dashboard">Copy</button></div>
       <p>Delete the lines it starts with (<span class="ui">Cmd + A</span>, <span class="ui">Delete</span>), then paste this:</p>
       <div class="bigcopy">
-        <div class="head"><span><span class="name">Dashboard.html</span> <span class="meta">· 1004 lines</span></span><button class="copy" data-src="dash-html">Copy all of Dashboard.html</button></div>
+        <div class="head"><span><span class="name">Dashboard.html</span> <span class="meta">· 1018 lines</span></span><button class="copy" data-src="dash-html">Copy all of Dashboard.html</button></div>
         <pre aria-hidden="true">&lt;!DOCTYPE html&gt;
 &lt;html lang=&quot;en&quot;&gt;
 &lt;head&gt;
@@ -2855,13 +2894,14 @@ function getDashboard() {
       &lt;label for="followMode"&gt;Which email&lt;/label&gt;
       &lt;select id="followMode" onchange="openFollowUp(true)"&gt;
         &lt;option value="reminder"&gt;Reminder that fits each person's answer (recommended)&lt;/option&gt;
+        &lt;option value="event"&gt;Event reminder: "This Saturday", date, time &amp;amp; place, no buttons&lt;/option&gt;
         &lt;option value="invite"&gt;The original "You're invited" email again&lt;/option&gt;
       &lt;/select&gt;
     &lt;/div&gt;
     &lt;div class="summary" id="followSummary"&gt;&lt;/div&gt;
     &lt;div id="followProgress" style="display:none"&gt;&lt;div class="bar"&gt;&lt;i id="followBar"&gt;&lt;/i&gt;&lt;/div&gt;&lt;div class="time" id="followStatus"&gt;&lt;/div&gt;&lt;/div&gt;
     &lt;div class="row-end" style="margin-top:16px"&gt;
-      &lt;button class="btn" onclick="openPreview($('followMode').value === 'invite' ? 'invite' : 'reminder-yes')"&gt;Preview emails&lt;/button&gt;
+      &lt;button class="btn" onclick="openPreview({ invite: 'invite', event: 'event' }[$('followMode').value] || 'reminder-yes')"&gt;Preview emails&lt;/button&gt;
       &lt;button class="btn" onclick="closeModal('followModal')" id="followCancel"&gt;Close&lt;/button&gt;
       &lt;button class="btn gold" id="followGo" onclick="startFollowUp()"&gt;Send&lt;/button&gt;
     &lt;/div&gt;
@@ -2889,6 +2929,7 @@ function getDashboard() {
       &lt;div class="tabs"&gt;
         &lt;button class="chip" data-kind="invite" onclick="openPreview('invite')"&gt;Invitation&lt;/button&gt;
         &lt;button class="chip" data-kind="nudge" onclick="openPreview('nudge')"&gt;Nudge&lt;/button&gt;
+        &lt;button class="chip" data-kind="event" onclick="openPreview('event')"&gt;Event reminder&lt;/button&gt;
         &lt;button class="chip" data-kind="reminder-yes" onclick="openPreview('reminder-yes')"&gt;Reminder · Yes&lt;/button&gt;
         &lt;button class="chip" data-kind="reminder-maybe" onclick="openPreview('reminder-maybe')"&gt;Reminder · Maybe&lt;/button&gt;
         &lt;button class="chip" data-kind="reminder-no" onclick="openPreview('reminder-no')"&gt;Reminder · Can't&lt;/button&gt;
@@ -3081,14 +3122,23 @@ function getDashboard() {
   }
   function waCell(r) {
     if (!r.waPhone) return '&lt;span class="time" title="No phone number in the Phones tab"&gt;—&lt;/span&gt;';
-    var href = 'https://wa.me/' + r.waPhone + '?text=' + encodeURIComponent(waText(r));
-    return '&lt;a class="pill" style="background:#E7F8EE;color:#128C4B;text-decoration:none" target="_blank" rel="noopener" href="' + esc(href) +
-      '" onclick="markWa(\'' + esc(r.token) + '\')"&gt;' + (r.waSent ? '✓ Sent · again' : 'Send on WhatsApp') + '&lt;/a&gt;';
+    var first = String(r.name || '').trim().split(/\s+/)[0] || 'there';
+    function link(text, kind, label) {
+      return '&lt;a class="pill" style="background:#E7F8EE;color:#128C4B;text-decoration:none;display:inline-block;margin:2px 0" target="_blank" rel="noopener" href="' +
+        esc('https://wa.me/' + r.waPhone + '?text=' + encodeURIComponent(text)) + '" onclick="markWa(\'' + esc(r.token) + '\',\'' + kind + '\')"&gt;' + label + '&lt;/a&gt;';
+    }
+    var html = link(waText(r), 'invite', r.waSent ? '✓ Sent · again' : 'Send on WhatsApp');
+    // Second button only for people attending: date, day, time and place, no RSVP link.
+    if (r.rsvp === 'Yes' &amp;&amp; DATA.waReminderTemplate) {
+      html += '&lt;br&gt;' + link(DATA.waReminderTemplate.replace(/\{first_name\}/g, first), 'reminder', r.waReminded ? '✓ Reminded · again' : 'Send reminder');
+    }
+    return html;
   }
-  function markWa(token) {
+  function markWa(token, kind) {
     var r = DATA.rows.filter(function (x) { return x.token === token; })[0];
-    if (r &amp;&amp; !r.waSent) { r.waSent = true; setTimeout(render, 300); }
-    call('markWhatsApp', token).catch(function () {});
+    var field = kind === 'reminder' ? 'waReminded' : 'waSent';
+    if (r &amp;&amp; !r[field]) { r[field] = true; setTimeout(render, 300); }
+    call('markWhatsApp', token, kind).catch(function () {});
   }
 
   function smsCell(r) {
@@ -3425,6 +3475,9 @@ function getDashboard() {
        [count(function (r) { return r.rsvp === 'No'; }), 'who can\'t make it get "Plans changed?" with the RSVP buttons'],
        [count(function (r) { return !r.rsvp; }), 'who haven\'t answered get the original invitation']
       ].forEach(function (l) { if (l[0]) lines.push('&lt;b&gt;' + l[0] + '&lt;/b&gt; ' + l[1]); });
+    } else if (mode === 'event') {
+      lines.push('Everyone gets the same short reminder: this Saturday, the time and the place. No RSVP buttons.');
+      lines.push('People attending also see their party size. They won\'t get the automatic day-before reminder as well.');
     } else {
       lines.push('Everyone gets the original "You\'re invited" email, whatever they answered.');
     }

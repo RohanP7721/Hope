@@ -279,13 +279,14 @@
       <label for="followMode">Which email</label>
       <select id="followMode" onchange="openFollowUp(true)">
         <option value="reminder">Reminder that fits each person's answer (recommended)</option>
+        <option value="event">Event reminder: "This Saturday", date, time &amp; place, no buttons</option>
         <option value="invite">The original "You're invited" email again</option>
       </select>
     </div>
     <div class="summary" id="followSummary"></div>
     <div id="followProgress" style="display:none"><div class="bar"><i id="followBar"></i></div><div class="time" id="followStatus"></div></div>
     <div class="row-end" style="margin-top:16px">
-      <button class="btn" onclick="openPreview($('followMode').value === 'invite' ? 'invite' : 'reminder-yes')">Preview emails</button>
+      <button class="btn" onclick="openPreview({ invite: 'invite', event: 'event' }[$('followMode').value] || 'reminder-yes')">Preview emails</button>
       <button class="btn" onclick="closeModal('followModal')" id="followCancel">Close</button>
       <button class="btn gold" id="followGo" onclick="startFollowUp()">Send</button>
     </div>
@@ -313,6 +314,7 @@
       <div class="tabs">
         <button class="chip" data-kind="invite" onclick="openPreview('invite')">Invitation</button>
         <button class="chip" data-kind="nudge" onclick="openPreview('nudge')">Nudge</button>
+        <button class="chip" data-kind="event" onclick="openPreview('event')">Event reminder</button>
         <button class="chip" data-kind="reminder-yes" onclick="openPreview('reminder-yes')">Reminder · Yes</button>
         <button class="chip" data-kind="reminder-maybe" onclick="openPreview('reminder-maybe')">Reminder · Maybe</button>
         <button class="chip" data-kind="reminder-no" onclick="openPreview('reminder-no')">Reminder · Can't</button>
@@ -505,14 +507,23 @@
   }
   function waCell(r) {
     if (!r.waPhone) return '<span class="time" title="No phone number in the Phones tab">—</span>';
-    var href = 'https://wa.me/' + r.waPhone + '?text=' + encodeURIComponent(waText(r));
-    return '<a class="pill" style="background:#E7F8EE;color:#128C4B;text-decoration:none" target="_blank" rel="noopener" href="' + esc(href) +
-      '" onclick="markWa(\'' + esc(r.token) + '\')">' + (r.waSent ? '✓ Sent · again' : 'Send on WhatsApp') + '</a>';
+    var first = String(r.name || '').trim().split(/\s+/)[0] || 'there';
+    function link(text, kind, label) {
+      return '<a class="pill" style="background:#E7F8EE;color:#128C4B;text-decoration:none;display:inline-block;margin:2px 0" target="_blank" rel="noopener" href="' +
+        esc('https://wa.me/' + r.waPhone + '?text=' + encodeURIComponent(text)) + '" onclick="markWa(\'' + esc(r.token) + '\',\'' + kind + '\')">' + label + '</a>';
+    }
+    var html = link(waText(r), 'invite', r.waSent ? '✓ Sent · again' : 'Send on WhatsApp');
+    // Second button only for people attending: date, day, time and place, no RSVP link.
+    if (r.rsvp === 'Yes' && DATA.waReminderTemplate) {
+      html += '<br>' + link(DATA.waReminderTemplate.replace(/\{first_name\}/g, first), 'reminder', r.waReminded ? '✓ Reminded · again' : 'Send reminder');
+    }
+    return html;
   }
-  function markWa(token) {
+  function markWa(token, kind) {
     var r = DATA.rows.filter(function (x) { return x.token === token; })[0];
-    if (r && !r.waSent) { r.waSent = true; setTimeout(render, 300); }
-    call('markWhatsApp', token).catch(function () {});
+    var field = kind === 'reminder' ? 'waReminded' : 'waSent';
+    if (r && !r[field]) { r[field] = true; setTimeout(render, 300); }
+    call('markWhatsApp', token, kind).catch(function () {});
   }
 
   function smsCell(r) {
@@ -849,6 +860,9 @@
        [count(function (r) { return r.rsvp === 'No'; }), 'who can\'t make it get "Plans changed?" with the RSVP buttons'],
        [count(function (r) { return !r.rsvp; }), 'who haven\'t answered get the original invitation']
       ].forEach(function (l) { if (l[0]) lines.push('<b>' + l[0] + '</b> ' + l[1]); });
+    } else if (mode === 'event') {
+      lines.push('Everyone gets the same short reminder: this Saturday, the time and the place. No RSVP buttons.');
+      lines.push('People attending also see their party size. They won\'t get the automatic day-before reminder as well.');
     } else {
       lines.push('Everyone gets the original "You\'re invited" email, whatever they answered.');
     }

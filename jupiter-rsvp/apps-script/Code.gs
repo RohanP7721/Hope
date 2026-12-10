@@ -99,6 +99,11 @@ var TEXT_FIELDS = [
   ['Reminder: said Yes', 'reminder_yes_headline', 'Big heading', 'See you {when}!', ''],
   ['Reminder: said Yes', 'reminder_yes_body', 'Message', 'Just a reminder that the Jupiter Texas Holiday Party is {when}. We have you down for {party}. Family and friends are welcome.', '{party} becomes "just you", "2 people", "3 people" or "4 or more people".'],
 
+  ['Event reminder (no buttons)', 'event_subject', 'Subject line', 'This Saturday, December 12: Jupiter Texas Holiday Party', 'Sent only from the dashboard: tick people, Send reminder, "Event reminder".'],
+  ['Event reminder (no buttons)', 'event_headline', 'Big heading', 'See you this Saturday!', ''],
+  ['Event reminder (no buttons)', 'event_body', 'Message', 'A quick reminder that the Jupiter Texas Holiday Party is this **Saturday, December 12, from 6 PM**. We look forward to celebrating the year with you and your family.', ''],
+  ['Event reminder (no buttons)', 'event_party_line', 'Extra line for people attending', 'We have you down for {party}.', 'Only added for people who said Yes.'],
+
   ['Reminder: said Maybe', 'reminder_maybe_subject', 'Subject line', 'Still deciding? The Jupiter Texas Holiday Party is {when}', ''],
   ['Reminder: said Maybe', 'reminder_maybe_headline', 'Big heading', 'Still deciding?', ''],
   ['Reminder: said Maybe', 'reminder_maybe_body', 'Message', 'The Jupiter Texas Holiday Party is {when} and we would still love to have you there. Let us know when you can, it helps us plan seating and food.', ''],
@@ -119,6 +124,7 @@ var TEXT_FIELDS = [
   ['Reply to email RSVPs', 'thanks_no', "Can't make it", "Thank you for letting us know, {first_name}. We'll miss you! If your plans change, just reply \"Yes\" here.", ''],
 
   ['WhatsApp message', 'whatsapp_text', 'Message', 'Hi {first_name}, we would love to invite you and your family to the Jupiter Texas year-end Holiday Party! Saturday, Dec 12, 6 PM onwards at Elegance Ballroom, Plano TX. Please RSVP here: {link}', 'Sent from your own WhatsApp when you tap the button next to an investor. {link} becomes their personal link.'],
+  ['WhatsApp message', 'whatsapp_reminder_text', 'Reminder for people attending', 'Hi {first_name}, a quick reminder: we look forward to seeing you and your family at the Jupiter Texas Holiday Party!\n\n📅 {date}\n🕕 {time}\n📍 {venue}\n{address}\n\nMap: {map}\n\nSee you there!', 'The second WhatsApp button, shown only for people attending. {date}, {time}, {venue} and {address} come from Event details; {map} is the Google Maps link.'],
 
   ['Calendar invite', 'calendar_title', 'Event name', 'The Jupiter Texas Holiday Party', ''],
   ['Text message (SMS)', 'sms_text', 'Text message', 'Jupiter Texas: Hi {first_name}, you & your family are invited to our Holiday Party, Sat Dec 12, 6PM, Plano TX. RSVP: {link} Reply STOP to opt out.', 'Keep "Jupiter Texas:" at the start and "Reply STOP to opt out" at the end; US carriers require both. Avoid emojis and curly quotes: they make the text cost 2 to 3 times more.'],
@@ -431,6 +437,29 @@ function buildReminderEmail(guest, daysLeft) {
     text: plain_('invite_greeting', vars) + '\n\n' + plain_(kind + 'body', vars) + '\n\nWhen: ' + e.DATE_LABEL + ', ' + e.TIME_LABEL +
       '\nWhere: ' + e.VENUE_NAME + ', ' + e.VENUE_ADDRESS + '\n\n' +
       (isMaybe || isNo ? textButtons_() : 'Plans changed? Just reply to this email and let us know.') + '\n\n' + plain_('signoff')
+  };
+}
+
+/** Plain "the party is on Saturday" reminder: date, time and place only, no RSVP buttons. */
+function buildEventReminderEmail(guest) {
+  var c = EMAIL_COLORS, e = event_();
+  var vars = { first_name: firstName_(guest.name), party: partyWords_(guest.partySize || '1') };
+  var yes = guest.rsvp === 'Yes', subject = plain_('event_subject', vars);
+  var body = '' +
+'<tr><td class="pad" style="padding:40px 48px 8px;text-align:center;">' +
+  '<div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:3px;color:' + c.muted + ';">JUPITER TEXAS &middot; HOLIDAY PARTY</div>' +
+  '<div class="h1" style="font-family:Georgia,\'Times New Roman\',serif;font-size:38px;line-height:46px;color:' + c.gold + ';padding:14px 0 0;">' + TH_('event_headline', vars) + '</div>' +
+'</td></tr>' +
+'<tr><td class="pad" style="padding:24px 48px 8px;">' +
+  paragraph_(TH_('invite_greeting', vars)) + paragraphs_('event_body', vars) + (yes ? paragraphs_('event_party_line', vars) : '') +
+'</td></tr>' +
+'<tr><td class="pad" style="padding:8px 48px 24px;">' + detailsBlock_() + '</td></tr>' +
+  signoffRow_();
+  return {
+    subject: subject,
+    html: emailShell_({ title: subject, preheader: e.DATE_LABEL + ', ' + e.TIME_LABEL + ', ' + e.VENUE_ADDRESS, body: body, pixel: null }),
+    text: plain_('invite_greeting', vars) + '\n\n' + plain_('event_body', vars) + (yes ? '\n' + plain_('event_party_line', vars) : '') +
+      '\n\nWhen: ' + e.DATE_LABEL + ', ' + e.TIME_LABEL + '\nWhere: ' + e.VENUE_NAME + ', ' + e.VENUE_ADDRESS + '\n\n' + plain_('signoff')
   };
 }
 
@@ -1102,7 +1131,7 @@ function sendTestSms(phone) {
 /* Tracking link health check                                          */
 /* ------------------------------------------------------------------ */
 
-var PING_REPLY = 'jupiter-rsvp-ok-v13';
+var PING_REPLY = 'jupiter-rsvp-ok-v14';
 
 /**
  * Opens the Tracking link the way an investor's phone would, and reports in plain English what's wrong.
@@ -1980,6 +2009,7 @@ function getEmailPreview(kind, overrides) {
   CONFIG.POSTER_SRC = posterDataUrl_(); // previews can't show the embedded poster, so use a copy
   var demo = { name: 'Raj Mehta', token: TEST_TOKEN, rsvp: kind === 'reminder-maybe' ? 'Maybe' : kind === 'reminder-no' ? 'No' : 'Yes', partySize: '3' };
   if (kind === 'nudge') return buildNudgeEmail(demo).html;
+  if (kind === 'event') return buildEventReminderEmail(demo).html;
   if (kind && kind.indexOf('reminder') === 0) return buildReminderEmail(demo, Math.max(1, daysUntilEvent_())).html;
   if (kind && kind.indexOf('page-') === 0) {
     var rsvp = { 'page-yes': 'Yes', 'page-maybe': 'Maybe', 'page-no': 'No' }[kind];
@@ -2093,17 +2123,17 @@ function waPhone_(raw) {
   return d.length >= 11 ? d : '';
 }
 
-/** Dashboard: remember that the WhatsApp invitation was opened for this investor (tag 'wa'). */
-function markWhatsApp(token) {
+/** Dashboard: remember that a WhatsApp message was opened for this investor: tag 'wa' (invitation) or 'war' (reminder). */
+function markWhatsApp(token, kind) {
   requireOwner_();
   var found = findGuestByToken_(token);
   if (!found) return false;
-  var g = found.guest, tags = g.emailsSent ? g.emailsSent.split(',') : [];
-  if (tags.indexOf('wa') === -1) {
-    tags.push('wa');
+  var g = found.guest, tags = g.emailsSent ? g.emailsSent.split(',') : [], tag = kind === 'reminder' ? 'war' : 'wa';
+  if (tags.indexOf(tag) === -1) {
+    tags.push(tag);
     setCells_(found.sheet, found.col, g.row, { 'Emails Sent': tags.join(','), 'Last Activity': new Date() });
   }
-  logActivity_(g, '(whatsapp opened)', 'Dashboard: ' + Session.getActiveUser().getEmail(), 'WhatsApp invitation opened to send');
+  logActivity_(g, '(whatsapp opened)', 'Dashboard: ' + Session.getActiveUser().getEmail(), (tag === 'war' ? 'WhatsApp reminder' : 'WhatsApp invitation') + ' opened to send');
   return true;
 }
 
@@ -2195,7 +2225,7 @@ function setAutoReminders(emails, on) {
 }
 
 function emailCount_(emailsSent) {
-  return String(emailsSent || '').split(',').filter(function (t) { return t && t !== 'noremind' && t !== 'wa'; }).length;
+  return String(emailsSent || '').split(',').filter(function (t) { return t && t !== 'noremind' && t !== 'wa' && t !== 'war'; }).length;
 }
 
 /** Reminder matched to the person's answer; people who haven't answered get the original invitation. */
@@ -2214,6 +2244,15 @@ function sendFollowUpBatch(emails, mode) {
     var data = readGuests_(), list = followUpTargets_(data.guests, emails).slice(0, SEND_BATCH), sent = 0;
     list.forEach(function (g) {
       try {
+        if (mode === 'event') {
+          sendEmail_(g.email, buildEventReminderEmail(g));
+          // '1d' too: they just got a reminder, so the automatic day-before one skips them.
+          setCells_(data.sheet, data.col, g.row, { 'Emails Sent': addTag_(addTag_(g.emailsSent, 'event'), '1d') });
+          logActivity_(g, '(email sent)', '', 'Event reminder sent, no buttons (' + (g.rsvp || 'no answer yet') + ')');
+          sent++;
+          SpreadsheetApp.flush();
+          return;
+        }
         var reminder = mode !== 'invite';
         sendEmail_(g.email, reminder ? matchedEmail_(g) : buildInviteEmail(g));
         setCells_(data.sheet, data.col, g.row, { 'Emails Sent': (g.emailsSent ? g.emailsSent + ',' : '') + (reminder ? 'reminder' : 'followup') });
@@ -2367,7 +2406,7 @@ function getDashboard() {
       check: check, answeredIn: answeredIn, scannerHits: ignored[g.email] || 0,
       delivered: g.opened, realOpened: opened, openedAt: openedAt, emails: emailCount_(g.emailsSent),
       noRemind: g.emailsSent.split(',').indexOf('noremind') !== -1, texas: tx.city[g.row] || '',
-      waPhone: waPhone_(g.phone || phones[g.email] || phones['name:' + nameKey_(g.name)] || ''), waSent: g.emailsSent.split(',').indexOf('wa') !== -1,
+      waPhone: waPhone_(g.phone || phones[g.email] || phones['name:' + nameKey_(g.name)] || ''), waSent: g.emailsSent.split(',').indexOf('wa') !== -1, waReminded: g.emailsSent.split(',').indexOf('war') !== -1,
       phone: g.phone, smsStatus: g.smsStatus, smsSentAt: g.smsSentAt,
       autoOpen: g.opened && openedIn !== null && openedIn < 60,
       id: g.token, name: g.name, email: g.email, phase: g.phase, token: g.token, notes: notes[g.token] || [],
@@ -2386,7 +2425,7 @@ function getDashboard() {
     sheetUrl: SpreadsheetApp.getActive().getUrl(),
     linkBase: CONFIG.API_URL,
     texasMissing: tx.missing,
-    waTemplate: plain_('whatsapp_text'), waLink: CONFIG.WHATSAPP_LINK,
+    waTemplate: plain_('whatsapp_text'), waLink: CONFIG.WHATSAPP_LINK, waReminderTemplate: plain_('whatsapp_reminder_text', { map: event_().MAP_URL }),
     daysLeft: daysUntilEvent_(),
     updatedAt: new Date().toISOString()
   };
