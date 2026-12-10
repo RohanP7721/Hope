@@ -723,6 +723,7 @@ function doGet(e) {
     switch (p.api) {
       case 'o': trackOpen_(p.t); return ContentService.createTextOutput('');
       case 'ping': return ContentService.createTextOutput(PING_REPLY);
+      case 'view': return bossJson_(p.key); // data for the boss page outside Google (no sign-in, no multi-account bug)
       case 'ics': return ContentService.createTextOutput(icsText_()).setMimeType(ContentService.MimeType.ICAL)
         .downloadAsFile('jupiter-holiday-party.ics');
     }
@@ -1101,7 +1102,7 @@ function sendTestSms(phone) {
 /* Tracking link health check                                          */
 /* ------------------------------------------------------------------ */
 
-var PING_REPLY = 'jupiter-rsvp-ok-v12';
+var PING_REPLY = 'jupiter-rsvp-ok-v13';
 
 /**
  * Opens the Tracking link the way an investor's phone would, and reports in plain English what's wrong.
@@ -1520,6 +1521,17 @@ function viewLinkPage_(key) {
   page.role = 'viewer';
   page.viewKey = key;
   return page.evaluate().setTitle('Jupiter Holiday Party · RSVPs').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** JSON for boss/index.html. Same data as the view-only dashboard, minus emails. */
+function bossJson_(key) {
+  var out;
+  try {
+    var d = getDashboardView(key);
+    d.rows.forEach(function (r) { delete r.email; delete r.notes; });
+    out = { ok: true, stats: d.stats, rows: d.rows, updatedAt: d.updatedAt, daysLeft: d.daysLeft };
+  } catch (err) { out = { ok: false, error: String(err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
 /** Owner: the current view-only link (made on first use). renew=true makes a new one; the old link stops working. */

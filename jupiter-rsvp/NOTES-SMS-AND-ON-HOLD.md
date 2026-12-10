@@ -91,3 +91,7 @@ Nothing about SMS has been tested against the real Twilio service yet; only simu
 - Fix (v11): `clearScannerBursts_` in the 5-minute trigger clears an answer saved inside a 3+-button burst (last 30 minutes only).
 - Pending user decision: reset the 21 burst-affected investors to "no answer" (they never really answered) instead of Yes or Can't make it.
 - Correction: the Dec 9 22:23 clicks were NOT the team. They came seconds after the automatic 3-day reminder (sendReminders_ fired then) and were the recipients' email scanners clicking links. v12: automatic reminders now log "(email sent)", and tapRsvp ignores any tap within FRESH_EMAIL_SECONDS (180) of an email to that guest.
+
+## Boss page outside Google (2026-12-10)
+
+- Apps Script pages fail with "unable to open the file" when the viewer is signed in to several Google accounts. Fix: `boss/index.html` is a plain page served from this repo by rawcdn.githack.com (pinned to a commit), reading `?api=view&key=` JSON (`bossJson_`, no emails) from the Boss View deployment with credentials omitted. The key sits in the URL #hash. The Boss View deployment must run v13+.

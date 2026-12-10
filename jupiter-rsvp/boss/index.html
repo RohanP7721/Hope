@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jupiter Holiday Party · RSVPs</title>
+<style>
+  :root { --bg:#F5F6FA; --card:#fff; --ink:#0B1330; --muted:#6B7290; --line:#E4E6EF; --gold:#C98F0A;
+    --yes:#1E8E5A; --yesbg:#E5F5EC; --maybe:#B7791F; --maybebg:#FDF3DC; --no:#C0392B; --nobg:#FBE7E5; --none:#6B7290; --nonebg:#EEF0F5; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; padding:24px 16px 48px; }
+  .eyebrow { font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--muted); }
+  .eyebrow b { color:var(--gold); }
+  h1 { font:500 28px/1.2 Georgia, "Times New Roman", serif; margin:6px 0 4px; }
+  .sub { color:var(--muted); font-size:14px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px; margin:20px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .stat .n { font-size:28px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .stat .l { color:var(--muted); font-size:13px; }
+  .stat.big { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .stat.big .l { color:#C9CEE3; }
+  .tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  .chip { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:7px 14px; font:inherit; font-size:14px; cursor:pointer; color:var(--ink); min-height:36px; }
+  .chip[aria-pressed="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .chip .c { opacity:.65; margin-left:6px; font-variant-numeric:tabular-nums; }
+  input[type=search] { flex:1; min-width:180px; border:1px solid var(--line); border-radius:999px; padding:8px 14px; font:inherit; background:var(--card); }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  th, td { text-align:left; padding:12px 14px; border-bottom:1px solid var(--line); }
+  th { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); font-weight:600; background:#FAFBFD; }
+  tr:last-child td { border-bottom:0; }
+  td.num { font-variant-numeric:tabular-nums; }
+  .name { font-weight:600; }
+  .city { color:var(--muted); font-size:13px; }
+  .pill { display:inline-block; border-radius:999px; padding:3px 10px; font-size:13px; font-weight:600; white-space:nowrap; }
+  .Yes { background:var(--yesbg); color:var(--yes); } .Maybe { background:var(--maybebg); color:var(--maybe); }
+  .No { background:var(--nobg); color:var(--no); } .None { background:var(--nonebg); color:var(--none); }
+  .muted { color:var(--muted); }
+  .msg { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:32px; text-align:center; color:var(--muted); }
+  .foot { color:var(--muted); font-size:13px; margin-top:12px; }
+  @media (max-width:640px) {
+    thead { display:none; }
+    table, tbody, tr, td { display:block; width:100%; }
+    tr { border-bottom:1px solid var(--line); padding:10px 4px; }
+    td { border:0; padding:2px 12px; }
+    td.hide-m { display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">Jupiter Texas · <b>Holiday Party</b></div>
+  <h1>RSVPs</h1>
+  <div class="sub">Saturday, December 12 · 6 PM · Elegance Ballroom, Plano TX <span id="days"></span></div>
+  <div id="app"><div class="msg" style="margin-top:20px">Loading…</div></div>
+</div>
+<script>
+  // shortcut: the Boss View deployment is hard-coded; if it is ever replaced, change this one line.
+  var API = 'https://script.google.com/macros/s/AKfycbzd0-ZKKzcBVd3GJd6iiXRo5mKCkE7DtyZVlrEIblt1a1Wy2undHaX58oloCvgwR_Ps5Q/exec';
+  // The key sits after # so it never reaches the server hosting this page.
+  var KEY = (location.hash.match(/key=([A-Za-z0-9]+)/) || [])[1] || '';
+  var CATS = [['Yes', 'Attending'], ['Maybe', 'Maybe'], ['No', "Can't make it"], ['None', 'No answer yet']];
+  var state = { rows: [], filter: 'all', q: '' };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  function cat(r) { return r.rsvp === 'Yes' || r.rsvp === 'Maybe' || r.rsvp === 'No' ? r.rsvp : 'None'; }
+  function people(r) { return r.rsvp !== 'Yes' ? 0 : r.partySize === '4+' ? 4 : (Number(r.partySize) || 1); }
+  function day(iso) { return iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''; }
+  function invited(r) { return r.status === 'Sent' || r.phase === 'Friends (link)' || !!r.rsvp; }
+
+  function render() {
+    var rows = state.rows, count = { all: rows.length, Yes: 0, Maybe: 0, No: 0, None: 0 }, heads = 0;
+    rows.forEach(function (r) { count[cat(r)]++; heads += people(r); });
+    var shown = rows.filter(function (r) {
+      return (state.filter === 'all' || cat(r) === state.filter) && (!state.q || r.name.toLowerCase().indexOf(state.q) !== -1);
+    });
+    var order = { Yes: 0, Maybe: 1, No: 2, None: 3 };
+    shown.sort(function (a, b) { return order[cat(a)] - order[cat(b)] || a.name.localeCompare(b.name); });
+    var label = {}; CATS.forEach(function (c) { label[c[0]] = c[1]; });
+    document.getElementById('app').innerHTML =
+      '<div class="stats">' +
+        '<div class="stat big"><div class="n">' + heads + '</div><div class="l">People attending</div></div>' +
+        '<div class="stat"><div class="n">' + count.Yes + '</div><div class="l">Attending (RSVPs)</div></div>' +
+        '<div class="stat"><div class="n">' + count.Maybe + '</div><div class="l">Maybe</div></div>' +
+        '<div class="stat"><div class="n">' + count.No + '</div><div class="l">Can\'t make it</div></div>' +
+        '<div class="stat"><div class="n">' + count.None + '</div><div class="l">No answer yet</div></div>' +
+        '<div class="stat"><div class="n">' + count.all + '</div><div class="l">Invited</div></div>' +
+      '</div>' +
+      '<div class="tools">' +
+        [['all', 'Everyone']].concat(CATS).map(function (c) {
+          return '<button class="chip" aria-pressed="' + (state.filter === c[0]) + '" data-f="' + c[0] + '">' + c[1] + '<span class="c">' + count[c[0]] + '</span></button>';
+        }).join('') +
+        '<input type="search" id="q" placeholder="Search a name" value="' + esc(state.q) + '">' +
+      '</div>' +
+      (shown.length ? '<table><thead><tr><th>Name</th><th>Answer</th><th>People</th><th>Invited by</th><th>Answered</th></tr></thead><tbody>' +
+        shown.map(function (r) {
+          var c = cat(r);
+          return '<tr><td><span class="name">' + esc(r.name) + '</span>' + (r.texas ? ' <span class="city">· ' + esc(r.texas) + '</span>' : '') + '</td>' +
+            '<td><span class="pill ' + c + '">' + label[c] + '</span></td>' +
+            '<td class="num">' + (c === 'Yes' ? people(r) + (r.partySize === '4+' ? '+' : '') + ' people' : '<span class="muted">—</span>') + '</td>' +
+            '<td class="hide-m muted">' + (r.phase === 'Friends (link)' ? 'WhatsApp' : 'Email') + '</td>' +
+            '<td class="hide-m muted">' + day(r.rsvpAt) + '</td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<div class="msg">Nobody here.</div>') +
+      '<div class="foot">Updated ' + new Date(state.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · refreshes by itself every 2 minutes</div>';
+    document.querySelectorAll('.chip').forEach(function (b) { b.onclick = function () { state.filter = b.dataset.f; render(); }; });
+    var q = document.getElementById('q');
+    q.oninput = function () { state.q = q.value.trim().toLowerCase(); render(); var n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  }
+
+  function load() {
+    // credentials 'omit': no Google cookies are sent, so being signed in to several Google accounts can't break it.
+    return fetch(API + '?api=view&key=' + encodeURIComponent(KEY), { credentials: 'omit' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) throw new Error(d.error || 'This link is not working.');
+        state.rows = d.rows.filter(invited); state.updatedAt = d.updatedAt;
+        if (d.daysLeft > 0) document.getElementById('days').textContent = '· ' + d.daysLeft + (d.daysLeft === 1 ? ' day' : ' days') + ' to go';
+        render();
+      })
+      .catch(function (e) {
+        if (!state.rows.length) document.getElementById('app').innerHTML = '<div class="msg" style="margin-top:20px">' + esc(e.message) + '<br>Please refresh in a minute.</div>';
+      });
+  }
+  load();
+  setInterval(load, 120000);
+</script>
+</body>
+</html>
