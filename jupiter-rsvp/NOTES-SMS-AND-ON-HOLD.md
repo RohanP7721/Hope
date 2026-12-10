@@ -94,4 +94,4 @@ Nothing about SMS has been tested against the real Twilio service yet; only simu
 
 ## Boss page outside Google (2026-12-10)
 
-- Apps Script pages fail with "unable to open the file" when the viewer is signed in to several Google accounts. Fix: `boss/index.html` is a plain page served from this repo by rawcdn.githack.com (pinned to a commit), reading `?api=view&key=` JSON (`bossJson_`, no emails) from the Boss View deployment with credentials omitted. The key sits in the URL #hash. The Boss View deployment must run v13+.
+- Apps Script pages fail with "unable to open the file" when the viewer is signed in to several Google accounts. Fix: `boss/index.html` is a plain page served from this repo by htmlpreview.github.io (pinned to commit bcebd84; githack shows an interstitial, TinyURL refuses htmlpreview links, so the link stays long), reading `?api=view&key=` JSON (`bossJson_`, no emails) from the Boss View deployment with credentials omitted. The key sits in the URL #hash. The Boss View deployment must run v13+.
