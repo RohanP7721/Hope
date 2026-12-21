@@ -148,7 +148,9 @@ bank = [r for r in chase if a.bank_keywords and re.search(a.bank_keywords, r[2],
 dups = {(r[-2], r[-1]) for r in bank if sum(1 for y in bank if (y[-2], y[-1]) == (r[-2], r[-1])) > 1}
 ents = sorted({rows[i]['Investing Entity'] for i in dgi}, key=str.lower)
 short = [(e, com[norm(e)] - sum(rows[i]['_a'] for i in dgi if rows[i]['Investing Entity'] == e) / 100) for e in ents if norm(e) in com]
-short = [(e, s) for e, s in short if s > 1]
+over = [(e, -s) for e, s in short if s < -1]; short = [(e, s) for e, s in short if s > 1]
+classname = [e for e in ents if re.fullmatch(r'class \w+', norm(e))]   # entity typed as a membership class in Appfolio
+twins = [(k, v) for k, v in twins if not all(norm(e) in com for e in v)]   # each has its own commitment -> two real investors
 
 print(f'{PNAME}: {len(dgi)} Appfolio rows, total ${total/100:,.2f}')
 for k, v in sorted(cat.items(), key=lambda x: -abs(x[1])): print(f'  {k:18} {v/100:>15,.2f}  ({sum(1 for i in dgi if cl[i][0]==k)} rows)')
@@ -158,7 +160,8 @@ print('Direct payments with a different Chase amount:', [(rows[i]['Investing Ent
 print('Likely in an ACH deposit (unproven):', [(fd(deps[k]['d']), deps[k]['a'] / 100, sum(x['a'] for x in its if x['i'] in dgi) / 100) for k, its in sorted(lik.items())] or 'none')
 print('Identical non-ACH rows:', [(fd(k[0]), k[1] / 100, k[2], v) for k, v in twins] or 'none')
 print('Refunds:', [(rows[i]['Investing Entity'], rows[i]['_a'] / 100, cl[i][3]) for i in dgi if cl[i][0] == 'Refund'] or 'none')
-if a.investors: print('Committed but not fully paid:', [(e, round(s, 2)) for e, s in short] or 'none')
+if a.investors: print('Committed but not fully paid:', [(e, round(s, 2)) for e, s in short] or 'none'); print('Paid more than commitment:', [(e, round(s, 2)) for e, s in over] or 'none')
+print('Investing entity named like a class:', classname or 'none')
 if a.bank_keywords: print(f'Other bank lines matching "{a.bank_keywords}": {len(bank)}; same-day identical amounts: {[(fd(d), v/100) for d, v in dups] or "none"}')
 if not a.out: sys.exit()
 
@@ -247,6 +250,8 @@ items = [f'NOT FOUND: {rows[i]["Investing Entity"]} {rows[i]["_a"]/100:,.2f} on 
 items += [f'Chase deposit {fd(deps[k]["d"])} ${deps[k]["a"]/100:,.2f}: this property\'s ${sum(x["a"] for x in its if x["i"] in dgi)/100:,.2f} ({sum(1 for x in its if x["i"] in dgi)} payments) fits inside{f", with ${sum(x['a'] for x in its if x['i'] not in dgi)/100:,.2f} from other properties in this export" if any(x['i'] not in dgi for x in its) else ""}, leaving ${room[k]/100:,.2f} that is not in this export (other properties). Likely, not proven: needs the all-properties Contributions export.' for k, its in sorted(lik.items())]
 items += [f'Identical rows on {fd(k[0])}: {k[1]/100:,.2f} "{k[2]}" for {" / ".join(v)}. Check for a double entry.' for k, v in twins]
 items += [f'{e} has not paid ${s:,.2f} of their commitment.' for e, s in short]
+items += [f'{e} has contributed ${s:,.2f} MORE than their firm commitment of ${com[norm(e)]:,.2f}. Refund due, or the commitment needs updating.' for e, s in over]
+items += [f'Investing entity is named "{e}" in Appfolio. Looks like a membership class typed into the entity field; rename it to the real investor.' for e in classname]
 items += [f'Two identical {v/100:,.2f} bank lines on {fd(d)}. Confirm both were intended.' for d, v in dups]
 items += [f'{rows[i]["Investing Entity"]}: {cl[i][3]}' for i in dgi if cl[i][0] == 'Direct to Chase' and not cl[i][3].startswith('Found by TRN')]
 third = [i for i in dgi if cl[i][0] == 'Direct to Chase' and 'Sent by ' in cl[i][3] and not set(norm(cl[i][3].split('Sent by ')[1]).split()) & set(norm(rows[i]['Investing Entity']).split())]
