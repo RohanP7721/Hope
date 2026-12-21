@@ -98,7 +98,7 @@ for k, (h, its) in done.items(): assert sum(x['a'] for x in its) == deps[k]['a']
 # ---------- 2. classify every row of the property
 def chase_by_key(key): return [r for r in chase if key in r[2].replace(' ', '')] if key else []
 def classify(i):
-    r = rows[i]; pd = r['Payment Details'].strip(); t = re.search(r'TRN:\s*(\S+)', pd)
+    r = rows[i]; pd = r['Payment Details'].strip(); t = re.search(r'TRN\s*:\s*(\S+)', pd)
     if r['_a'] == 0: return 'Zero row', '', None, '$0.00 row, no money involved.'
     if 'sweat' in pd.lower(): return 'Sweat equity', '', None, 'Non-cash credit. Nothing in the bank by design.'
     if r['_a'] < 0:
