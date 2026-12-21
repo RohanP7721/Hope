@@ -105,12 +105,13 @@ def classify(i):
         lines = sorted({tuple(x[:4]) for x in chase_by_key(t and t.group(1)) + chase_by_key(re.sub(r'\W', '', r['Investing Entity']))}, key=lambda x: D.strptime(x[1], '%m/%d/%Y'))
         if 'refund' in pd.lower():
             return 'Refund', '', None, 'Chase lines: ' + ('; '.join(f'{x[1]} {x[0]} {float(x[3]):,.2f}' for x in lines) or 'none found, check manually')
-        return 'Internal transfer', '', None, 'Moved to another deal in Appfolio. No new cash.'
+        if 'transfer' in pd.lower(): return 'Internal transfer', '', None, 'Moved to another deal in Appfolio. No new cash.'
+        return 'Reversal', '', None, 'Reverses an earlier Appfolio entry. No cash moved.'
     if 'transfer' in pd.lower() and not t: return 'Internal transfer', '', None, 'Moved from another deal in Appfolio. No new cash.'
     if t:
         hit = [x for x in chase if t.group(1) in x[2] and x[0] == 'CREDIT']
         if len(hit) != 1: return 'NOT FOUND', '', None, f'TRN {t.group(1)} matches {len(hit)} Chase credits'
-        x = hit[0]; note = 'Found by TRN'
+        x = hit[0]; bo = re.search(r"B/O:\s*([A-Za-z .&'-]+?)[,\s]*(?:\d|REF:)", x[2]); note = 'Found by TRN' + (f'. Sent by {bo.group(1)}' if bo else '')
         if x[-1] != r['_a']:
             acct = re.search(r'CHK \.\.\.(\d+)', x[2])
             back = [y for y in chase if acct and y[0] == 'DEBIT' and f'...{acct.group(1)}' in y[2] and y[-2] > x[-2]] if acct else []
@@ -121,6 +122,20 @@ def classify(i):
     return 'NOT FOUND', '', None, 'No Chase deposit fits. Check Appfolio (failed / reversed?) or a later Chase file.'
 
 cl = {i: classify(i) for i in dgi}
+# pass 4: a leftover ACH payment that fits inside an unmatched deposit (lag 1-10 days, oldest deposit with room first).
+# shortcut: an inference, not proof; the deposit also holds other properties' money. An all-properties export makes it exact.
+room = {k: d['a'] for k, d in enumerate(deps) if k not in done}; likely = defaultdict(list)
+for x in sorted([x for x in ach if x['i'] not in used], key=lambda x: (x['d'], -x['a'])):
+    fit = sorted([k for k in room if 1 <= (deps[k]['d'] - x['d']).days <= 10 and room[k] >= x['a']], key=lambda k: deps[k]['d'])
+    if fit: room[fit[0]] -= x['a']; likely[fit[0]].append(x)
+for k, its in likely.items():
+    for x in its:
+        if x['i'] in cl: cl[x['i']] = ('Likely ACH (unproven)', fd(deps[k]['d']), deps[k]['a'] / 100, f'Fits inside this Chase deposit, which also holds ${room[k]/100:,.2f} not in this export (other properties). Proof needs the all-properties export.')
+lik = {k: its for k, its in likely.items() if any(x['i'] in dgi for x in its)}
+nonach = defaultdict(list)
+for i in dgi:
+    if rows[i]['Payment Details'].strip() != 'ACH payment' and rows[i]['_a']: nonach[(rows[i]['_d'], rows[i]['_a'], rows[i]['Payment Details'].strip())].append(rows[i]['Investing Entity'])
+twins = [(k, v) for k, v in nonach.items() if len(v) > 1]
 cat = defaultdict(int)
 for i in dgi: cat[cl[i][0]] += rows[i]['_a']
 total = sum(rows[i]['_a'] for i in dgi); assert sum(cat.values()) == total
@@ -139,7 +154,9 @@ print(f'{PNAME}: {len(dgi)} Appfolio rows, total ${total/100:,.2f}')
 for k, v in sorted(cat.items(), key=lambda x: -abs(x[1])): print(f'  {k:18} {v/100:>15,.2f}  ({sum(1 for i in dgi if cl[i][0]==k)} rows)')
 print(f'Chase batch deposits: {len(deps)}, matched {len(done)}; holding {PNAME}: {len({used[i] for i in dgi if i in used})}')
 print('NOT FOUND:', [(fd(rows[i]['_d']), rows[i]['Investing Entity'], rows[i]['_a'] / 100, cl[i][3]) for i in missing] or 'none')
-print('Direct payments with a different Chase amount:', [(rows[i]['Investing Entity'], cl[i][3]) for i in dgi if cl[i][0] == 'Direct to Chase' and cl[i][3] != 'Found by TRN'] or 'none')
+print('Direct payments with a different Chase amount:', [(rows[i]['Investing Entity'], cl[i][3]) for i in dgi if cl[i][0] == 'Direct to Chase' and not cl[i][3].startswith('Found by TRN')] or 'none')
+print('Likely in an ACH deposit (unproven):', [(fd(deps[k]['d']), deps[k]['a'] / 100, sum(x['a'] for x in its if x['i'] in dgi) / 100) for k, its in sorted(lik.items())] or 'none')
+print('Identical non-ACH rows:', [(fd(k[0]), k[1] / 100, k[2], v) for k, v in twins] or 'none')
 print('Refunds:', [(rows[i]['Investing Entity'], rows[i]['_a'] / 100, cl[i][3]) for i in dgi if cl[i][0] == 'Refund'] or 'none')
 if a.investors: print('Committed but not fully paid:', [(e, round(s, 2)) for e, s in short] or 'none')
 if a.bank_keywords: print(f'Other bank lines matching "{a.bank_keywords}": {len(bank)}; same-day identical amounts: {[(fd(d), v/100) for d, v in dups] or "none"}')
@@ -153,7 +170,7 @@ def hdr(ws, row, vals):
         x = ws.cell(row, k, v); x.font = W; x.fill = H; x.alignment = Alignment(wrap_text=True, vertical='top')
 def wid(ws, ws_w):
     for k, w in enumerate(ws_w): ws.column_dimensions[chr(65 + k)].width = w
-ok_txt = {'Sweat equity': '● No cash expected', 'Zero row': '● $0 row', 'Internal transfer': '● No new cash', 'Refund': '✔ Refund went out', 'NOT FOUND': '✘ Not found'}
+ok_txt = {'Sweat equity': '● No cash expected', 'Zero row': '● $0 row', 'Internal transfer': '● No new cash', 'Refund': '✔ Refund went out', 'Reversal': '● No cash (reversal)', 'Likely ACH (unproven)': '⚠ Likely, unproven', 'NOT FOUND': '✘ Not found'}
 
 t = wb.active; t.title = 'Payments'
 t['A1'] = f'Every {PNAME} payment in Appfolio, and where it shows up in Chase'; t['A1'].font = Font(bold=True, size=13)
@@ -170,18 +187,19 @@ wid(t, [12, 36, 9, 15, 17, 12, 16, 18, 70])
 
 v = wb.create_sheet('By investor')
 v['A1'] = 'Per investor: commitment vs. what came in'; v['A1'].font = Font(bold=True, size=13)
-cats = ['ACH batch', 'Direct to Chase', 'Sweat equity', 'Internal transfer', 'Refund', 'NOT FOUND']
+cats = ['ACH batch', 'Direct to Chase', 'Likely ACH (unproven)', 'Sweat equity', 'Internal transfer', 'Reversal', 'Refund', 'NOT FOUND']
+LC = chr(67 + len(cats)); CK = chr(68 + len(cats)); OW = chr(69 + len(cats))   # last category col, check col, owed col
 hdr(v, 3, ['Investing entity', 'Firm committed $', 'Appfolio contributed $'] + [c + ' $' for c in cats] + ['Check (should be 0)', 'Still owed vs commitment $'])
 rw = 4
 for e in ents:
     s = lambda c: sum(rows[i]['_a'] for i in dgi if rows[i]['Investing Entity'] == e and cl[i][0] == c) / 100
-    vals = [e, com.get(norm(e)), f"=SUMIFS(Payments!D$4:D${LAST},Payments!B$4:B${LAST},A{rw})"] + [s(c) for c in cats] + [f'=C{rw}-SUM(D{rw}:I{rw})', f'=IF(B{rw}="","",B{rw}-C{rw})']
+    vals = [e, com.get(norm(e)), f"=SUMIFS(Payments!D$4:D${LAST},Payments!B$4:B${LAST},A{rw})"] + [s(c) for c in cats] + [f'=C{rw}-SUM(D{rw}:{LC}{rw})', f'=IF(B{rw}="","",B{rw}-C{rw})']
     for k, val in enumerate(vals, 1): v.cell(rw, k, val).number_format = M
     rw += 1
 v.cell(rw, 1, 'TOTAL').font = B
-for k in range(2, 12):
+for k in range(2, len(cats) + 6):
     col = chr(64 + k); x = v.cell(rw, k, f'=SUM({col}4:{col}{rw-1})'); x.number_format = M; x.font = B
-wid(v, [38, 15, 16, 15, 15, 14, 14, 13, 13, 14, 16])
+wid(v, [38, 15, 16] + [14] * len(cats) + [14, 16])
 
 c = wb.create_sheet('Chase ACH deposits')
 c['A1'] = f'Chase "Net Settle" deposits holding {PNAME} money (full breakdown, all properties)'; c['A1'].font = Font(bold=True, size=13)
@@ -218,16 +236,21 @@ sm = wb.create_sheet('Summary', 0)
 L = [(f'{PNAME}: full reconciliation, Appfolio vs Chase', None, None),
      (f'Appfolio contributions {fd(min(rows[i]["_d"] for i in dgi))}–{fd(max(rows[i]["_d"] for i in dgi))} vs Chase {fd(min(r[-2] for r in chase))}–{fd(max(r[-2] for r in chase))}', None, None), (None, None, None),
      ('Total contributed per Appfolio', f'=Payments!D{TOT}', f'{len(dgi)} rows')]
-for k in ['ACH batch', 'Direct to Chase', 'Sweat equity', 'Internal transfer', 'Refund', 'Zero row', 'NOT FOUND']:
+for k in ['ACH batch', 'Direct to Chase', 'Likely ACH (unproven)', 'Sweat equity', 'Internal transfer', 'Reversal', 'Refund', 'Zero row', 'NOT FOUND']:
     if k in cat: L.append((f'Of which: {k}', f'=SUMIFS(Payments!D$4:D${LAST},Payments!E$4:E${LAST},"{k}")', f'{sum(1 for i in dgi if cl[i][0]==k)} rows'))
 n0 = len(L)
-L += [('Explained total (everything except NOT FOUND)', f'=B4-SUMIFS(Payments!D$4:D${LAST},Payments!E$4:E${LAST},"NOT FOUND")', None),
+NF = f'SUMIFS(Payments!D$4:D${LAST},Payments!E$4:E${LAST},"NOT FOUND")'
+L += [('Explained total (proven in Chase, or no cash expected)', f'=B4-{NF}-SUMIFS(Payments!D$4:D${LAST},Payments!E$4:E${LAST},"Likely ACH (unproven)")', None),
       ('Difference (Appfolio − explained)', f'=ROUND(B4-B{n0+1},2)', None),
-      ('Result', f'=IF(B{n0+2}=0,"✔ Every dollar is accounted for","✘ Check the NOT FOUND rows")', None), (None, None, None), ('Open items', None, None)]
+      ('Result', f'=IF(B{n0+2}=0,"✔ Every dollar is accounted for",IF({NF}=0,"⚠ "&TEXT(B{n0+2},"$#,##0.00")&" likely in Chase but not yet proven (see open items)","✘ Check the NOT FOUND rows"))', None), (None, None, None), ('Open items', None, None)]
 items = [f'NOT FOUND: {rows[i]["Investing Entity"]} {rows[i]["_a"]/100:,.2f} on {fd(rows[i]["_d"])}' for i in missing]
+items += [f'Chase deposit {fd(deps[k]["d"])} ${deps[k]["a"]/100:,.2f}: this property\'s ${sum(x["a"] for x in its if x["i"] in dgi)/100:,.2f} ({sum(1 for x in its if x["i"] in dgi)} payments) fits inside{f", with ${sum(x['a'] for x in its if x['i'] not in dgi)/100:,.2f} from other properties in this export" if any(x['i'] not in dgi for x in its) else ""}, leaving ${room[k]/100:,.2f} that is not in this export (other properties). Likely, not proven: needs the all-properties Contributions export.' for k, its in sorted(lik.items())]
+items += [f'Identical rows on {fd(k[0])}: {k[1]/100:,.2f} "{k[2]}" for {" / ".join(v)}. Check for a double entry.' for k, v in twins]
 items += [f'{e} has not paid ${s:,.2f} of their commitment.' for e, s in short]
 items += [f'Two identical {v/100:,.2f} bank lines on {fd(d)}. Confirm both were intended.' for d, v in dups]
-items += [f'{rows[i]["Investing Entity"]}: {cl[i][3]}' for i in dgi if cl[i][0] == 'Direct to Chase' and cl[i][3] != 'Found by TRN']
+items += [f'{rows[i]["Investing Entity"]}: {cl[i][3]}' for i in dgi if cl[i][0] == 'Direct to Chase' and not cl[i][3].startswith('Found by TRN')]
+third = [i for i in dgi if cl[i][0] == 'Direct to Chase' and 'Sent by ' in cl[i][3] and not set(norm(cl[i][3].split('Sent by ')[1]).split()) & set(norm(rows[i]['Investing Entity']).split())]
+items += [f'{rows[i]["Investing Entity"]} {rows[i]["_a"]/100:,.2f} wire was sent by {cl[i][3].split("Sent by ")[1]}, a different name. Confirm the third-party payment is fine.' for i in third]
 items += [f'Refund {rows[i]["Investing Entity"]} {rows[i]["_a"]/100:,.2f}. {cl[i][3]}' for i in dgi if cl[i][0] == 'Refund']
 L += [(f'{n}. {s}', None, None) for n, s in enumerate(items or ['None'], 1)] + [(None, None, None), ('How matched', None, None),
       ('ACH: each Chase "Net Settle" deposit equals the gross ACH payments received a few days earlier across all properties, to the cent. No Batch IDs in this export, so this is amount + date. Where several investors paid the same amount, totals are certain but which deposit each one landed in is not.', None, None),
@@ -236,7 +259,7 @@ for k, (x, y, z) in enumerate(L, 1):
     sm.cell(k, 1, x); q = sm.cell(k, 2, y); sm.cell(k, 3, z)
     if 4 <= k <= n0 + 2: q.number_format = M
     if x in ('Open items', 'How matched') or k in (4, n0 + 1, n0 + 2): sm.cell(k, 1).font = B
-sm['A1'].font = Font(bold=True, size=14); sm.cell(n0 + 3, 2).font = B; sm.cell(n0 + 3, 2).fill = G if not missing else R
+sm['A1'].font = Font(bold=True, size=14); sm.cell(n0 + 3, 2).font = B; sm.cell(n0 + 3, 2).fill = R if missing else Y if lik else G
 wid(sm, [70, 20, 20])
 wb.save(a.out)
 print('Saved', a.out)

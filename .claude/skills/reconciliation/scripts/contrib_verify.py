@@ -36,11 +36,11 @@ tot = next(r[3] for r in wb['Payments'].iter_rows(min_row=4, values_only=True) i
 if c(tot) != sum(c(r['Amount']) for r in raw): bad('Payments total', tot)
 S = {r[0]: r[1] for r in wb['Summary'].iter_rows(values_only=True) if r[0]}
 if c(S['Total contributed per Appfolio']) != c(tot): bad('Summary total')
-if c(S['Difference (Appfolio − explained)']) != 0: print('  ● Summary difference is not 0: NOT FOUND rows exist (reported, not a sheet error)')
+if c(S['Difference (Appfolio − explained)']) != 0: print('  ● Summary difference is not 0: NOT FOUND or unproven rows exist (reported, not a sheet error)')
 
 chase = {}
 for r in csv.reader(open(a.chase, encoding='utf-8-sig')):
-    if r and r[0] == 'CREDIT' and 'IND ID' in r[2]: chase[(r[1], re.search(r'IND ID:\s*(\d+)', r[2]).group(1))] = c(r[3])
+    if r and r[0] == 'CREDIT' and (m := re.search(r'IND ID:\s*(\d+)', r[2])): chase[(r[1], m.group(1))] = c(r[3])
 pool = Counter((mdy(r['Received Date']), norm(r['Investment']), norm(r['Investing Entity']), c(r['Amount'])) for r in rows)
 seen = Counter(); n = 0; cur = None
 for r in wb['Chase ACH deposits'].iter_rows(min_row=4, values_only=True):
