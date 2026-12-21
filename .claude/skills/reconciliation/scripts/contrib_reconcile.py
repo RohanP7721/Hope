@@ -8,7 +8,7 @@ Without --out it prints the analysis only. Every Appfolio row of the property is
   Sweat equity    -> no cash by design;  internal transfer between deals -> no new cash
   Refund (< 0)    -> Chase debits found by TRN / payee name
 Asserts every matched deposit ties out to the cent and the categories add up to the Appfolio total."""
-import argparse, csv, re, sys
+import argparse, csv, json, re, sys
 from datetime import datetime as D, timedelta as T
 from collections import defaultdict
 from openpyxl import Workbook
@@ -16,7 +16,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 
 A = argparse.ArgumentParser()
 A.add_argument('--contributions', required=True); A.add_argument('--chase', required=True); A.add_argument('--property', required=True)
-A.add_argument('--investors'); A.add_argument('--bank-keywords'); A.add_argument('--out')
+A.add_argument('--investors'); A.add_argument('--bank-keywords'); A.add_argument('--out'); A.add_argument('--json', help='dump classified rows for contrib_simple.py')
 a = A.parse_args()
 norm = lambda s: ' '.join(s.split()).lower()
 cents = lambda s: round(float(s.replace('$', '').replace(',', '').strip() or 0) * 100)
@@ -163,6 +163,13 @@ print('Refunds:', [(rows[i]['Investing Entity'], rows[i]['_a'] / 100, cl[i][3]) 
 if a.investors: print('Committed but not fully paid:', [(e, round(s, 2)) for e, s in short] or 'none'); print('Paid more than commitment:', [(e, round(s, 2)) for e, s in over] or 'none')
 print('Investing entity named like a class:', classname or 'none')
 if a.bank_keywords: print(f'Other bank lines matching "{a.bank_keywords}": {len(bank)}; same-day identical amounts: {[(fd(d), v/100) for d, v in dups] or "none"}')
+if a.json:
+    inv = [(r['Investing Entity'], r.get('Membership', ''), float(r['Firm Committed'].replace(',', '')), r.get('Contact', '')) for r in csv.DictReader(open(a.investors, encoding='utf-8-sig'))
+           if r.get('Firm Committed', '--') not in ('', '--')] if a.investors else []
+    json.dump(dict(property=PNAME, commitments=inv,
+                   rows=[dict(date=fd(rows[i]['_d']), entity=rows[i]['Investing Entity'], cls=rows[i]['Membership Class'], cents=rows[i]['_a'], details=rows[i]['Payment Details'].strip(),
+                              how=cl[i][0], chase_date=cl[i][1], chase_amount=cl[i][2], note=cl[i][3]) for i in sorted(dgi, key=lambda i: (rows[i]['_d'], rows[i]['Investing Entity'].lower()))]),
+              open(a.json, 'w'), indent=1)
 if not a.out: sys.exit()
 
 # ---------- 3. workbook

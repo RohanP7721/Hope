@@ -18,6 +18,8 @@ Goal: prove that every Appfolio dollar landed in Chase for exactly the right amo
 3. Optional: **Prospective Investors** export for that property (adds "Firm committed" and "still owed" per investor).
 If the total he quotes doesn't match the export, check the date range first: the first 7 DG export started 9/16 and showed only $143K of $2.34M.
 
+**Default output = the simple per-investor sheet** (Rohan, Dec 2026: the full workbook "feels overcomplicated"). He wants only: committed, paid via ACH in Appfolio, did that ACH reach Chase, wired direct to Chase, still to pay, paid over commitment. Only his properties; ignore other properties in the same deposit. Run `contrib_reconcile.py ... --investors I.csv --json P.json` per property, then `contrib_simple.py --out <scratchpad>/Investor_Reconciliation.xlsx A.json B.json` (one workbook, all properties). Still build the full workbook with `--out` and run `contrib_verify.py` as the proof check (must be PROBLEMS 0), but upload only the simple sheet unless he asks for detail. The usual six files: Contributions per property (×2), Prospective Investors per property (×2), Chase, and the all-properties Contributions master (use the master as `--contributions`).
+
 **Run** (from any folder other than the data folder, with `-I`):
 ```
 python3 -I <skill>/scripts/contrib_reconcile.py --contributions C.csv --chase B.csv --property "<exact Investment name>" \
