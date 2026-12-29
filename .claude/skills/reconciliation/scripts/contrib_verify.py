@@ -40,7 +40,7 @@ if c(S['Difference (Appfolio − explained)']) != 0: print('  ● Summary differ
 
 chase = {}
 for r in csv.reader(open(a.chase, encoding='utf-8-sig')):
-    if r and r[0] == 'CREDIT' and 'IND ID' in r[2]: chase[(r[1], re.search(r'IND ID:\s*(\d+)', r[2]).group(1))] = c(r[3])
+    if r and r[0] == 'CREDIT' and 'Net Settle' in r[2] and 'IND ID' in r[2]: chase[(r[1], re.search(r'IND ID:\s*(\d+)', r[2]).group(1))] = c(r[3])
 pool = Counter((mdy(r['Received Date']), norm(r['Investment']), norm(r['Investing Entity']), c(r['Amount'])) for r in rows)
 seen = Counter(); n = 0; cur = None
 for r in wb['Chase ACH deposits'].iter_rows(min_row=4, values_only=True):
