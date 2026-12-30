@@ -260,7 +260,7 @@ for k in ['ACH batch', 'Direct to Chase', 'Sweat equity', 'Internal transfer', '
 n0 = len(L)
 L += [('Explained total (everything except NOT FOUND)', f'=B4-SUMIFS(Payments!D$4:D${LAST},Payments!E$4:E${LAST},"NOT FOUND")', None),
       ('Difference (Appfolio − explained)', f'=ROUND(B4-B{n0+1},2)', None),
-      ('Result', f'=IF(B{n0+2}=0,"✔ Every dollar is accounted for","✘ Check the NOT FOUND rows")', None), (None, None, None), ('Open items', None, None)]
+      ('Result', f'=IF(B{n0+2}=0,"✔ Every dollar is accounted for{", but some is still pending" if "ACH pending" in cat else ""}","✘ Check the NOT FOUND rows")', None), (None, None, None), ('Open items', None, None)]
 items = [f'NOT FOUND: {who(i)} {rows[i]["_a"]/100:,.2f} on {fd(rows[i]["_d"])}' for i in missing]
 items += [f'{who(i)}: {rows[i]["_a"]/100:,.2f} pending. {cl[i][3]}' for i in dgi if cl[i][0] == 'ACH pending']
 items += [f'{e} has not paid ${s:,.2f} of their commitment.' for e, s in short]
@@ -281,7 +281,7 @@ if a.investors:
     st = wb.create_sheet('Investor status', 1)
     st['A1'] = f'{PNAME}: every investor with a firm commitment, and where their money is'; st['A1'].font = Font(bold=True, size=13)
     hdr(st, 3, ['Investor', 'Investing entity', 'Firm committed $', 'Amount $', 'How sent', 'Batch ID / Transaction no.', 'In Appfolio?', 'In Chase?', 'Chase status'])
-    def state(r): return f'Posted {r[1]}' if len(r) > 5 and r[5].strip() else f'Pending on {r[1]} (or no balance shown)'
+    def state(r): return f'Posted {r[1]}' if len(r) > 5 and r[5].strip() else f'Pending in Chase, dated {r[1]}'
     rw = 4
     for p in csv.DictReader(open(a.investors, encoding='utf-8-sig')):
         if p.get('Firm Committed', '--') in ('', '--'): continue
