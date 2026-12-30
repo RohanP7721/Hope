@@ -268,5 +268,40 @@ for k, (x, y, z) in enumerate(L, 1):
     if x in ('Open items', 'How matched') or k in (4, n0 + 1, n0 + 2): sm.cell(k, 1).font = B
 sm['A1'].font = Font(bold=True, size=14); sm.cell(n0 + 3, 2).font = B; sm.cell(n0 + 3, 2).fill = G if not missing else R
 wid(sm, [70, 20, 20])
+# ---------- investor status: every firm commitment on the prospect list, even with nothing in Appfolio
+if a.investors:
+    st = wb.create_sheet('Investor status', 1)
+    st['A1'] = f'{PNAME}: every investor with a firm commitment, and where their money is'; st['A1'].font = Font(bold=True, size=13)
+    hdr(st, 3, ['Investor', 'Investing entity', 'Firm committed $', 'Amount $', 'How sent', 'Batch ID / Transaction no.', 'In Appfolio?', 'If not, why', 'In Chase?', 'Chase status'])
+    def state(r): return f'Posted {r[1]}' if len(r) > 5 and r[5].strip() else f'Pending on {r[1]} (or no balance shown)'
+    rw = 4
+    for p in csv.DictReader(open(a.investors, encoding='utf-8-sig')):
+        if p.get('Firm Committed', '--') in ('', '--'): continue
+        name = person(p['Contact']); ent = next((p[k] for k in ('Investing Entity', 'Company Name') if p.get(k) not in (None, '', '--')), '')
+        firm_c = round(float(p['Firm Committed'].replace(',', '')) * 100); got = 0; lines = []
+        for i in dgi:
+            if who(i).split(' · ')[0] != name: continue
+            how = cl[i][0]; amt = rows[i]['_a']; got += amt
+            if how == 'Sweat equity': lines.append((amt, 'Sweat equity (no money sent)', '', 'Yes', '', 'Not expected', 'No cash'))
+            elif how == 'NOT FOUND': lines.append((amt, rows[i]['Payment Details'].strip(), '', 'Yes', '', 'No', 'Not arrived yet, or check Appfolio for failed / reversed'))
+            else:
+                key = f'{deps[used[i]]["trn"]}' if i in used else trn(rows[i]['Payment Details'])
+                hit = [r for r in chase if key and key in r[2]]
+                lines.append((amt, 'ACH' if i in used else 'Wire / transfer', ref(i), 'Yes', '', 'Yes', state(hit[0]) if hit else cl[i][1]))
+        last = norm(p['Contact'].split(',')[0])
+        for r in chase:   # money in Chase under their name that Appfolio does not show
+            if got < firm_c and r[0] == 'CREDIT' and r[-1] == firm_c - got and last in norm(r[2]):
+                got += r[-1]; memo = re.search(r'OBI=/URI/(.*?)(?: BBI=| IMAD:|, TRN:|$)', r[2])
+                lines.append((r[-1], 'Wire' if 'WIRE' in r[4] else r[4], f'TRN {trn(r[2])}', 'NO', 'Not recorded in this export; the files do not say why.' + (f' Wire memo: "{memo.group(1).strip()}".' if memo else ''), 'Yes', state(r)))
+        if got < firm_c: lines.append((firm_c - got, 'Nothing found', '', 'No', 'No payment in Appfolio or under their name in Chase', 'No', 'Still to come'))
+        for amt, *rest in lines:
+            for k, v in enumerate([name, ent, firm_c / 100, amt / 100] + rest, 1):
+                x = st.cell(rw, k, v); x.alignment = Alignment(wrap_text=True, vertical='top')
+                if k in (3, 4): x.number_format = M
+            st.cell(rw, 9).fill = G if rest[4] == 'Yes' else R if rest[4] == 'No' else Y
+            rw += 1
+        assert sum(l[0] for l in lines) >= firm_c, name
+    wid(st, [20, 28, 15, 14, 28, 44, 12, 46, 12, 36])
+
 wb.save(a.out)
 print('Saved', a.out)
