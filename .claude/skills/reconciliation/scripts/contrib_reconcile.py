@@ -292,7 +292,7 @@ if a.investors:
             if who(i).split(' · ')[0] != name: continue
             how = cl[i][0]; amt = rows[i]['_a']; got += amt
             if how == 'Sweat equity': lines.append((amt, 'Sweat equity (no money sent)', '', 'Yes', 'Not expected', 'No cash'))
-            elif how in ('NOT FOUND', 'ACH pending'): lines.append((amt, rows[i]['Payment Details'].strip(), '', 'Yes', 'Pending' if how == 'ACH pending' else 'No', cl[i][3]))
+            elif how in ('NOT FOUND', 'ACH pending'): lines.append((amt, rows[i]['Payment Details'].strip().replace('ACH payment', 'ACH'), '', 'Yes', 'Pending' if how == 'ACH pending' else 'No', cl[i][3]))
             else:
                 key = f'{deps[used[i]]["trn"]}' if i in used else trn(rows[i]['Payment Details'])
                 hit = [r for r in chase if key and key in r[2]]
