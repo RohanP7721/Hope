@@ -49,6 +49,7 @@ python3 -I <skill>/scripts/contrib_verify.py --contributions C.csv --chase B.csv
 ```
 python3 -I -c 'import sys,openpyxl; w=openpyxl.load_workbook(sys.argv[1]); del w["Chase ACH deposits"]; w.move_sheet("Investor status",-w.sheetnames.index("Investor status")); w.active=0; w.save(sys.argv[2])' verified.xlsx final.xlsx
 ```
+`Investor status` layout (keep it): one numbered row per investor (committed, total, how sent, overall status), payments broken down underneath, TOTAL at the bottom.
 `Investor status` needs `--investors`. Names on rows with no entity, and expected-funds dates, come from `--names <single-property Contributions export>` (the all-properties export has neither), so ask for both exports.
 
 **Open items to raise every time**: NOT FOUND rows · investors who haven't paid their full commitment · identical same-day bank lines (e.g. two $61,545.57 proration wires) · direct payments where Chase's amount differs · refunds and how they went out · that ACH matches are amount + date (identical amounts can't be told apart between deposits) and the Investor Payments export would give a batch-ID proof.

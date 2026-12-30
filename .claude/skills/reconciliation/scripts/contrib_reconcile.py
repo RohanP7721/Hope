@@ -280,7 +280,8 @@ wid(sm, [70, 20, 20])
 if a.investors:
     st = wb.create_sheet('Investor status', 1)
     st['A1'] = f'{PNAME}: every investor with a firm commitment, and where their money is'; st['A1'].font = Font(bold=True, size=13)
-    hdr(st, 3, ['Investor', 'Investing entity', 'Firm committed $', 'Amount $', 'How sent', 'Batch ID / Transaction no.', 'In Appfolio?', 'In Chase?', 'Chase status'])
+    hdr(st, 3, ['S.No', 'Investor', 'Investing entity', 'Firm committed $', 'Amount $', 'How sent', 'Batch ID / Transaction no.', 'In Appfolio?', 'In Chase?', 'Chase status'])
+    st.sheet_properties.outlinePr.summaryBelow = False; sr = 0; mains = []
     def state(r): return f'Posted {r[1]}' if len(r) > 5 and r[5].strip() else f'Pending in Chase, dated {r[1]}'
     rw = 4
     for p in csv.DictReader(open(a.investors, encoding='utf-8-sig')):
@@ -302,14 +303,29 @@ if a.investors:
                 got += r[-1]
                 lines.append((r[-1], 'Wire' if 'WIRE' in r[4] else r[4], f'TRN {trn(r[2])}', 'NO', 'Yes', state(r)))
         if got < firm_c: lines.append((firm_c - got, 'Nothing found', '', 'No', 'No', 'Still to come'))
-        for amt, *rest in lines:
-            for k, v in enumerate([name, ent, firm_c / 100, amt / 100] + rest, 1):
-                x = st.cell(rw, k, v); x.alignment = Alignment(wrap_text=True, vertical='top')
-                if k in (3, 4): x.number_format = M
-            st.cell(rw, 8).fill = G if rest[3] == 'Yes' else R if rest[3] == 'No' else Y
+        # one summary row per investor, payments broken down under it
+        def one(vals): u = list(dict.fromkeys(vals)); return u[0] if len(u) == 1 else 'Part'
+        tot = defaultdict(int)
+        for l in lines:
+            st_ = l[5]
+            tot['No cash' if st_ == 'No cash' else 'Posted' if st_.startswith('Posted') else 'Pending' if st_.startswith(('Pending', 'Processing')) else 'Still to come'] += l[0]
+        sr += 1; mains.append(rw); n = len(lines)
+        head = [sr, name, ent, firm_c / 100, f'=SUM(E{rw+1}:E{rw+n})', ' + '.join(dict.fromkeys(l[1].split(' (')[0] for l in lines)), f'{n} payment{"s" if n > 1 else ""} below',
+                one(l[3] for l in lines), one(l[4] for l in lines), ' · '.join(f'{k} ${v/100:,.2f}' for k, v in tot.items())]
+        for j, row in enumerate([head] + [['', '', '', None, l[0] / 100] + list(l[1:]) for l in lines]):
+            for k, v in enumerate(row, 1):
+                x = st.cell(rw, k, v); x.alignment = Alignment(wrap_text=True, vertical='top', horizontal='center' if k == 1 else None, indent=2 if j and k == 6 else 0)
+                if k in (4, 5): x.number_format = M
+                if not j: x.font = B; x.fill = PatternFill('solid', fgColor='DDEBF7')
+            if j:
+                st.row_dimensions[rw].outlineLevel = 1
+                st.cell(rw, 9).fill = G if row[8] == 'Yes' else R if row[8] == 'No' else Y
             rw += 1
         assert sum(l[0] for l in lines) >= firm_c, name
-    wid(st, [20, 28, 15, 14, 28, 44, 12, 12, 52])
+    st.cell(rw, 2, 'TOTAL').font = B
+    for k, col in ((4, 'D'), (5, 'E')):
+        x = st.cell(rw, k, '=' + '+'.join(f'{col}{m}' for m in mains) if mains else 0); x.font = B; x.number_format = M
+    wid(st, [7, 20, 28, 15, 14, 32, 44, 12, 12, 52])
 
 wb.save(a.out)
 print('Saved', a.out)
