@@ -289,7 +289,8 @@ if a.investors:
         name = person(p['Contact']); ent = next((p[k] for k in ('Investing Entity', 'Company Name') if p.get(k) not in (None, '', '--')), '')
         firm_c = round(float(p['Firm Committed'].replace(',', '')) * 100); got = 0; lines = []
         for i in dgi:
-            if who(i).split(' · ')[0] != name: continue
+            e = rows[i]['Investing Entity']   # one person can hold several entities: match the entity, name only if it is blank
+            if (norm(e) != norm(ent)) if e not in ('', '--') else who(i).split(' · ')[0] != name: continue
             how = cl[i][0]; amt = rows[i]['_a']; got += amt
             if how == 'Sweat equity': lines.append((amt, 'Sweat equity (no money sent)', '', 'Yes', 'Not expected', 'No cash'))
             elif how in ('NOT FOUND', 'ACH pending'): lines.append((amt, rows[i]['Payment Details'].strip().replace('ACH payment', 'ACH'), '', 'Yes', 'Pending' if how == 'ACH pending' else 'No', cl[i][3]))
