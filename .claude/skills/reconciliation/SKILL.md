@@ -79,6 +79,8 @@ Summary (per property, plain-English legend) · one tab per property (batch tabl
 - **Failed payments**: show who and how much. Several near-identical failures from one investor are likely retries, not several lost payments (say it is an inference; the reason is only in Appfolio's transaction detail).
 
 ## How to talk to Rohan
+**Keep the deliverable simple** (Rohan: "everything feels too complicated"): one tab, one row per payment (investor, amount, how, TRN/Batch, in Appfolio?, in bank?), total, then a 3-line to-do. Send the multi-tab proof only if asked.
+
 **Start from the Prospective Investors list**: every investor with a firm commitment must appear (sent? how? in Appfolio? if not, why? in Chase? posted / pending / to come), including those Appfolio does not show (the `Investor status` tab). Never drop one.
 
 **Always give the investor's name next to the investing entity**, in chat and in the sheet (pass `--investors`, and `--names <single-deal export with a Prospect column>` for rows with no entity).
