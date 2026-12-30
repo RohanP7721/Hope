@@ -153,7 +153,8 @@ missing = [i for i in dgi if cl[i][0] == 'NOT FOUND']
 com = {}
 if a.investors:
     for r in csv.DictReader(open(a.investors, encoding='utf-8-sig')):
-        if r.get('Firm Committed', '--') not in ('', '--'): for k in (r['Investing Entity'], ' '.join(reversed([x.strip() for x in r['Contact'].split(',', 1)]))):
+        if r.get('Firm Committed', '--') not in ('', '--'):
+            for k in (r['Investing Entity'], ' '.join(reversed([x.strip() for x in r['Contact'].split(',', 1)]))):
                 if k: com[norm(k)] = float(r['Firm Committed'].replace(',', ''))
 bank = [r for r in chase if a.bank_keywords and re.search(a.bank_keywords, r[2], re.I)]
 dups = {(r[-2], r[-1]) for r in bank if sum(1 for y in bank if (y[-2], y[-1]) == (r[-2], r[-1])) > 1}
