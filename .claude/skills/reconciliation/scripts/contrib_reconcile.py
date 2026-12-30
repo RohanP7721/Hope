@@ -16,7 +16,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 
 A = argparse.ArgumentParser()
 A.add_argument('--contributions', required=True); A.add_argument('--chase', required=True); A.add_argument('--property', required=True)
-A.add_argument('--investors'); A.add_argument('--bank-keywords'); A.add_argument('--out')
+A.add_argument('--investors'); A.add_argument('--names'); A.add_argument('--bank-keywords'); A.add_argument('--out')
 a = A.parse_args()
 norm = lambda s: ' '.join(s.split()).lower()
 cents = lambda s: round(float(s.replace('$', '').replace(',', '').strip() or 0) * 100)
@@ -37,7 +37,9 @@ for r in chase: r += [D.strptime(r[1], '%m/%d/%Y').date(), round(float(r[3]) * 1
 
 # ---------- 1. ACH payments (all properties) -> Chase batch deposits
 ach = [dict(i=i, d=r['_d'], a=r['_a']) for i, r in enumerate(rows) if r['Payment Details'].strip() == 'ACH payment' and r['_a'] > 0]
-deps = sorted([dict(d=r[-2], a=r[-1], ind=re.search(r'IND ID:\s*(\d+)', r[2]).group(1)) for r in chase
+def trn(desc):
+    m = re.search(r'(?:TRN|TRANSACTION#)\s*:?\s*(\d\w{6,})', desc, re.I); return m.group(1) if m else ''
+deps = sorted([dict(d=r[-2], a=r[-1], trn=trn(r[2]), ind=re.search(r'IND ID:\s*(\d+)', r[2]).group(1)) for r in chase
                if r[0] == 'CREDIT' and 'Net Settle' in r[2] and 'IND ID' in r[2]], key=lambda x: x['d'])
 used, done = {}, {}   # used: payment index -> deposit index
 
@@ -98,7 +100,7 @@ for k, (h, its) in done.items(): assert sum(x['a'] for x in its) == deps[k]['a']
 # ---------- 2. classify every row of the property
 def chase_by_key(key): return [r for r in chase if key in r[2].replace(' ', '')] if key else []
 def classify(i):
-    r = rows[i]; pd = r['Payment Details'].strip(); t = re.search(r'TRN:\s*(\S+)', pd)
+    r = rows[i]; pd = r['Payment Details'].strip(); t = re.search(r'(?:TRN|TRANSACTION#|Transaction number)\s*:?\s*(\d\w{6,})', pd, re.I)
     if r['_a'] == 0: return 'Zero row', '', None, '$0.00 row, no money involved.'
     if 'sweat' in pd.lower(): return 'Sweat equity', '', None, 'Non-cash credit. Nothing in the bank by design.'
     if r['_a'] < 0:
@@ -121,6 +123,35 @@ def classify(i):
     return 'NOT FOUND', '', None, 'No Chase deposit fits. Check Appfolio (failed / reversed?) or a later Chase file.'
 
 cl = {i: classify(i) for i in dgi}
+# investor name: Prospective Investors (by entity / company), else a single-deal export with a Prospect column (by date + amount)
+def person(contact): return ' '.join(reversed([x.strip() for x in contact.split(',', 1)]))
+names, by_row, due = {}, {}, {}
+if a.investors:
+    for r in csv.DictReader(open(a.investors, encoding='utf-8-sig')):
+        for k in (r.get('Investing Entity'), r.get('Company Name')):
+            if k and k != '--': names[norm(k)] = person(r['Contact'])
+if a.names:
+    for r in csv.DictReader(open(a.names, encoding='utf-8-sig')):
+        by_row[(D.strptime(r['Date Received'], '%m/%d/%y').date(), round(float(r['Amount'].replace('$', '').replace(',', '')) * 100))] = r['Prospect']
+        if r.get('Expect Funds By Date', '--') not in ('', '--'): due[list(by_row)[-1]] = D.strptime(r['Expect Funds By Date'], '%m/%d/%y').date()
+last_bank = max(r[-2] for r in chase)
+for i in dgi:   # an ACH still inside its Appfolio window is pending, not missing
+    e = due.get((rows[i]['_d'], rows[i]['_a']))
+    if cl[i][0] == 'NOT FOUND' and e and e > last_bank:
+        cl[i] = ('ACH pending', '', None, f'Processing. Not yet in Chase. Expected by {fd(e)}.')
+def who(i):
+    r = rows[i]; e = r['Investing Entity']
+    n = names.get(norm(e)) or by_row.get((r['_d'], r['_a']), '')
+    return f'{n or "(name not in files)"} · {e if e not in ("", "--") else "(no entity)"}'
+def ref(i):  # batch ID / transaction number that proves this row
+    how = cl[i][0]
+    if i in used: d = deps[used[i]]; return f'Batch ID {d["ind"]} · TRN {d["trn"]}'
+    if how == 'Refund':
+        t = re.search(r'TRN:\s*(\d\w+)', rows[i]['Payment Details'])
+        hits = chase_by_key(t and t.group(1)) + chase_by_key(re.sub(r'\W', '', rows[i]['Investing Entity']))
+        return ', '.join(sorted({'TRN ' + trn(x[2]) for x in hits if trn(x[2])}))
+    n = trn(rows[i]['Payment Details'])
+    return f'TRN {n}' if n else ''
 cat = defaultdict(int)
 for i in dgi: cat[cl[i][0]] += rows[i]['_a']
 total = sum(rows[i]['_a'] for i in dgi); assert sum(cat.values()) == total
@@ -128,16 +159,21 @@ missing = [i for i in dgi if cl[i][0] == 'NOT FOUND']
 com = {}
 if a.investors:
     for r in csv.DictReader(open(a.investors, encoding='utf-8-sig')):
-        if r.get('Firm Committed', '--') not in ('', '--'): com[norm(r['Investing Entity'])] = float(r['Firm Committed'].replace(',', ''))
+        if r.get('Firm Committed', '--') not in ('', '--'):
+            for k in (r['Investing Entity'], ' '.join(reversed([x.strip() for x in r['Contact'].split(',', 1)]))):
+                if k: com[norm(k)] = float(r['Firm Committed'].replace(',', ''))
 bank = [r for r in chase if a.bank_keywords and re.search(a.bank_keywords, r[2], re.I)]
 dups = {(r[-2], r[-1]) for r in bank if sum(1 for y in bank if (y[-2], y[-1]) == (r[-2], r[-1])) > 1}
-ents = sorted({rows[i]['Investing Entity'] for i in dgi}, key=str.lower)
-short = [(e, com[norm(e)] - sum(rows[i]['_a'] for i in dgi if rows[i]['Investing Entity'] == e) / 100) for e in ents if norm(e) in com]
+ents = sorted({who(i) for i in dgi}, key=str.lower)
+def firm(label):
+    n, e = label.split(' · ', 1); return com.get(norm(e), com.get(norm(n)))
+short = [(e, firm(e) - sum(rows[i]['_a'] for i in dgi if who(i) == e) / 100) for e in ents if firm(e) is not None]
 short = [(e, s) for e, s in short if s > 1]
 
 print(f'{PNAME}: {len(dgi)} Appfolio rows, total ${total/100:,.2f}')
 for k, v in sorted(cat.items(), key=lambda x: -abs(x[1])): print(f'  {k:18} {v/100:>15,.2f}  ({sum(1 for i in dgi if cl[i][0]==k)} rows)')
 print(f'Chase batch deposits: {len(deps)}, matched {len(done)}; holding {PNAME}: {len({used[i] for i in dgi if i in used})}')
+for i in dgi: print(f'  {fd(rows[i]["_d"])} {rows[i]["_a"]/100:>13,.2f}  {cl[i][0]:16} {ref(i) or "(no bank reference)"}')
 print('NOT FOUND:', [(fd(rows[i]['_d']), rows[i]['Investing Entity'], rows[i]['_a'] / 100, cl[i][3]) for i in missing] or 'none')
 print('Direct payments with a different Chase amount:', [(rows[i]['Investing Entity'], cl[i][3]) for i in dgi if cl[i][0] == 'Direct to Chase' and cl[i][3] != 'Found by TRN'] or 'none')
 print('Refunds:', [(rows[i]['Investing Entity'], rows[i]['_a'] / 100, cl[i][3]) for i in dgi if cl[i][0] == 'Refund'] or 'none')
@@ -153,35 +189,36 @@ def hdr(ws, row, vals):
         x = ws.cell(row, k, v); x.font = W; x.fill = H; x.alignment = Alignment(wrap_text=True, vertical='top')
 def wid(ws, ws_w):
     for k, w in enumerate(ws_w): ws.column_dimensions[chr(65 + k)].width = w
-ok_txt = {'Sweat equity': '● No cash expected', 'Zero row': '● $0 row', 'Internal transfer': '● No new cash', 'Refund': '✔ Refund went out', 'NOT FOUND': '✘ Not found'}
+ok_txt = {'Sweat equity': '● No cash expected', 'Zero row': '● $0 row', 'Internal transfer': '● No new cash', 'Refund': '✔ Refund went out', 'NOT FOUND': '✘ Not found', 'ACH pending': '● Pending'}
 
 t = wb.active; t.title = 'Payments'
 t['A1'] = f'Every {PNAME} payment in Appfolio, and where it shows up in Chase'; t['A1'].font = Font(bold=True, size=13)
-hdr(t, 3, ['Received', 'Investing entity', 'Class', 'Appfolio amount $', 'How it came in', 'Chase date', 'Chase amount $ (whole line)', 'Result', 'Note'])
+hdr(t, 3, ['Received', 'Investor name · Investing entity', 'Class', 'Appfolio amount $', 'How it came in', 'Chase date', 'Chase amount $ (whole line)', 'Result', 'Note', 'Batch ID / Transaction no.'])
 rw = 4
 for i in sorted(dgi, key=lambda i: (rows[i]['_d'], rows[i]['Investing Entity'].lower())):
     r = rows[i]; how, cd, ca, note = cl[i]; res = ok_txt.get(how, '✔ In Chase')
-    for k, v in enumerate([fd(r['_d']), r['Investing Entity'], r['Membership Class'], r['_a'] / 100, how, cd, ca, res, note], 1): t.cell(rw, k, v)
+    for k, v in enumerate([fd(r['_d']), who(i), r['Membership Class'], r['_a'] / 100, how, cd, ca, res, note, ref(i)], 1): t.cell(rw, k, v)
     for k in (4, 7): t.cell(rw, k).number_format = M
     t.cell(rw, 8).fill = G if res.startswith('✔') else R if res.startswith('✘') else Y
     rw += 1
 LAST = rw - 1; t.cell(rw, 2, 'TOTAL').font = B; x = t.cell(rw, 4, f'=SUM(D4:D{LAST})'); x.number_format = M; x.font = B; TOT = rw
-wid(t, [12, 36, 9, 15, 17, 12, 16, 18, 70])
+wid(t, [12, 52, 9, 15, 17, 12, 16, 18, 70, 48])
 
 v = wb.create_sheet('By investor')
 v['A1'] = 'Per investor: commitment vs. what came in'; v['A1'].font = Font(bold=True, size=13)
-cats = ['ACH batch', 'Direct to Chase', 'Sweat equity', 'Internal transfer', 'Refund', 'NOT FOUND']
-hdr(v, 3, ['Investing entity', 'Firm committed $', 'Appfolio contributed $'] + [c + ' $' for c in cats] + ['Check (should be 0)', 'Still owed vs commitment $'])
+cats = [c for c in ['ACH batch', 'Direct to Chase', 'Sweat equity', 'Internal transfer', 'Refund', 'ACH pending', 'NOT FOUND'] if c in cat]
+end, chk = chr(67 + len(cats)), chr(68 + len(cats))
+hdr(v, 3, ['Investor name · Investing entity', 'Firm committed $', 'Appfolio contributed $'] + [c + ' $' for c in cats] + ['Check (should be 0)', 'Still owed vs commitment $'])
 rw = 4
 for e in ents:
-    s = lambda c: sum(rows[i]['_a'] for i in dgi if rows[i]['Investing Entity'] == e and cl[i][0] == c) / 100
-    vals = [e, com.get(norm(e)), f"=SUMIFS(Payments!D$4:D${LAST},Payments!B$4:B${LAST},A{rw})"] + [s(c) for c in cats] + [f'=C{rw}-SUM(D{rw}:I{rw})', f'=IF(B{rw}="","",B{rw}-C{rw})']
+    s = lambda c: sum(rows[i]['_a'] for i in dgi if who(i) == e and cl[i][0] == c) / 100
+    vals = [e, firm(e), f"=SUMIFS(Payments!D$4:D${LAST},Payments!B$4:B${LAST},A{rw})"] + [s(c) for c in cats] + [f'=C{rw}-SUM(D{rw}:{end}{rw})', f'=IF(B{rw}="","",B{rw}-C{rw})']
     for k, val in enumerate(vals, 1): v.cell(rw, k, val).number_format = M
     rw += 1
 v.cell(rw, 1, 'TOTAL').font = B
-for k in range(2, 12):
+for k in range(2, len(cats) + 6):
     col = chr(64 + k); x = v.cell(rw, k, f'=SUM({col}4:{col}{rw-1})'); x.number_format = M; x.font = B
-wid(v, [38, 15, 16, 15, 15, 14, 14, 13, 13, 14, 16])
+wid(v, [52, 15, 16, 15, 15, 14, 14, 13, 13, 14, 16])
 
 c = wb.create_sheet('Chase ACH deposits')
 c['A1'] = f'Chase "Net Settle" deposits holding {PNAME} money (full breakdown, all properties)'; c['A1'].font = Font(bold=True, size=13)
@@ -189,11 +226,11 @@ c['A2'] = 'Each deposit = gross ACH payments received a few days earlier, across
 rw = 4; DEPROWS = []
 for k in sorted({used[i] for i in dgi if i in used}):
     dp = deps[k]; how, its = done[k]
-    c.cell(rw, 1, f'Chase deposit {fd(dp["d"])}  ·  ${dp["a"]/100:,.2f}  ·  IND ID {dp["ind"]}  ·  match: {how}').font = Font(bold=True, size=12); rw += 1
-    hdr(c, rw, ['Received', 'Investment', 'Investing entity', 'Amount $', 'This property?']); rw += 1; s0 = rw
+    c.cell(rw, 1, f'Chase deposit {fd(dp["d"])}  ·  ${dp["a"]/100:,.2f}  ·  IND ID {dp["ind"]}  ·  TRN {dp["trn"]}  ·  match: {how}').font = Font(bold=True, size=12); rw += 1
+    hdr(c, rw, ['Received', 'Investment', 'Investor name · Investing entity', 'Amount $', 'This property?']); rw += 1; s0 = rw
     for x in sorted(its, key=lambda x: (x['d'], rows[x['i']]['Investment'])):
         r = rows[x['i']]
-        for j, val in enumerate([fd(r['_d']), r['Investment'], r['Investing Entity'], r['_a'] / 100, 'Yes' if x['i'] in dgi else ''], 1): c.cell(rw, j, val)
+        for j, val in enumerate([fd(r['_d']), r['Investment'], who(x['i']), r['_a'] / 100, 'Yes' if x['i'] in dgi else ''], 1): c.cell(rw, j, val)
         c.cell(rw, 4).number_format = M; rw += 1
     e0 = rw - 1
     for lab, f in [('Appfolio payments total', f'=SUM(D{s0}:D{e0})'), ('Chase deposit', dp['a'] / 100), ('Difference', f'=D{rw+1}-D{rw}'), ('Of which this property', f'=SUMIFS(D{s0}:D{e0},E{s0}:E{e0},"Yes")')]:
@@ -201,34 +238,35 @@ for k in sorted({used[i] for i in dgi if i in used}):
         if lab == 'Difference': DEPROWS.append(rw)
         rw += 1
     c.cell(rw - 2, 5, '✔ Ties out').fill = G; rw += 1
-wid(c, [12, 48, 40, 14, 14])
+wid(c, [12, 48, 56, 14, 14])
 
 if a.bank_keywords:
     o = wb.create_sheet('Other bank lines')
     o['A1'] = f'Other Chase lines matching "{a.bank_keywords}" (property money in/out, not investor contributions)'; o['A1'].font = Font(bold=True, size=13)
-    hdr(o, 3, ['Posting date', 'Amount $', 'Chase description', 'Note'])
+    hdr(o, 3, ['Posting date', 'Amount $', 'Chase description', 'Note', 'Transaction no.'])
     for k, r in enumerate(sorted(bank, key=lambda r: r[-2]), 4):
         note = 'Same amount, same day as another line. Confirm both were intended.' if (r[-2], r[-1]) in dups else ''
-        for j, val in enumerate([fd(r[-2]), r[-1] / 100, r[2], note], 1): o.cell(k, j, val)
+        for j, val in enumerate([fd(r[-2]), r[-1] / 100, r[2], note, trn(r[2])], 1): o.cell(k, j, val)
         o.cell(k, 2).number_format = M
         if note: o.cell(k, 4).fill = Y
-    wid(o, [12, 15, 110, 45])
+    wid(o, [12, 15, 110, 45, 20])
 
 sm = wb.create_sheet('Summary', 0)
 L = [(f'{PNAME}: full reconciliation, Appfolio vs Chase', None, None),
      (f'Appfolio contributions {fd(min(rows[i]["_d"] for i in dgi))}–{fd(max(rows[i]["_d"] for i in dgi))} vs Chase {fd(min(r[-2] for r in chase))}–{fd(max(r[-2] for r in chase))}', None, None), (None, None, None),
      ('Total contributed per Appfolio', f'=Payments!D{TOT}', f'{len(dgi)} rows')]
-for k in ['ACH batch', 'Direct to Chase', 'Sweat equity', 'Internal transfer', 'Refund', 'Zero row', 'NOT FOUND']:
+for k in ['ACH batch', 'Direct to Chase', 'Sweat equity', 'Internal transfer', 'Refund', 'Zero row', 'ACH pending', 'NOT FOUND']:
     if k in cat: L.append((f'Of which: {k}', f'=SUMIFS(Payments!D$4:D${LAST},Payments!E$4:E${LAST},"{k}")', f'{sum(1 for i in dgi if cl[i][0]==k)} rows'))
 n0 = len(L)
 L += [('Explained total (everything except NOT FOUND)', f'=B4-SUMIFS(Payments!D$4:D${LAST},Payments!E$4:E${LAST},"NOT FOUND")', None),
       ('Difference (Appfolio − explained)', f'=ROUND(B4-B{n0+1},2)', None),
-      ('Result', f'=IF(B{n0+2}=0,"✔ Every dollar is accounted for","✘ Check the NOT FOUND rows")', None), (None, None, None), ('Open items', None, None)]
-items = [f'NOT FOUND: {rows[i]["Investing Entity"]} {rows[i]["_a"]/100:,.2f} on {fd(rows[i]["_d"])}' for i in missing]
+      ('Result', f'=IF(B{n0+2}=0,"✔ Every dollar is accounted for{", but some is still pending" if "ACH pending" in cat else ""}","✘ Check the NOT FOUND rows")', None), (None, None, None), ('Open items', None, None)]
+items = [f'NOT FOUND: {who(i)} {rows[i]["_a"]/100:,.2f} on {fd(rows[i]["_d"])}' for i in missing]
+items += [f'{who(i)}: {rows[i]["_a"]/100:,.2f} pending. {cl[i][3]}' for i in dgi if cl[i][0] == 'ACH pending']
 items += [f'{e} has not paid ${s:,.2f} of their commitment.' for e, s in short]
 items += [f'Two identical {v/100:,.2f} bank lines on {fd(d)}. Confirm both were intended.' for d, v in dups]
-items += [f'{rows[i]["Investing Entity"]}: {cl[i][3]}' for i in dgi if cl[i][0] == 'Direct to Chase' and cl[i][3] != 'Found by TRN']
-items += [f'Refund {rows[i]["Investing Entity"]} {rows[i]["_a"]/100:,.2f}. {cl[i][3]}' for i in dgi if cl[i][0] == 'Refund']
+items += [f'{who(i)}: {cl[i][3]}' for i in dgi if cl[i][0] == 'Direct to Chase' and cl[i][3] != 'Found by TRN']
+items += [f'Refund {who(i)} {rows[i]["_a"]/100:,.2f}. {cl[i][3]}' for i in dgi if cl[i][0] == 'Refund']
 L += [(f'{n}. {s}', None, None) for n, s in enumerate(items or ['None'], 1)] + [(None, None, None), ('How matched', None, None),
       ('ACH: each Chase "Net Settle" deposit equals the gross ACH payments received a few days earlier across all properties, to the cent. No Batch IDs in this export, so this is amount + date. Where several investors paid the same amount, totals are certain but which deposit each one landed in is not.', None, None),
       ('Wires / transfers: found in Chase by the TRN number recorded in Appfolio.', None, None)]
@@ -238,5 +276,57 @@ for k, (x, y, z) in enumerate(L, 1):
     if x in ('Open items', 'How matched') or k in (4, n0 + 1, n0 + 2): sm.cell(k, 1).font = B
 sm['A1'].font = Font(bold=True, size=14); sm.cell(n0 + 3, 2).font = B; sm.cell(n0 + 3, 2).fill = G if not missing else R
 wid(sm, [70, 20, 20])
+# ---------- investor status: every firm commitment on the prospect list, even with nothing in Appfolio
+if a.investors:
+    st = wb.create_sheet('Investor status', 1)
+    st['A1'] = f'{PNAME}: every investor with a firm commitment, and where their money is'; st['A1'].font = Font(bold=True, size=13)
+    hdr(st, 3, ['S.No', 'Investor', 'Investing entity', 'Firm committed $', 'Amount $', 'How sent', 'Batch ID / Transaction no.', 'In Appfolio?', 'In Chase?', 'Chase status'])
+    st.sheet_properties.outlinePr.summaryBelow = False; sr = 0; mains = []
+    def state(r): return f'Posted {r[1]}' if len(r) > 5 and r[5].strip() else f'Pending in Chase, dated {r[1]}'
+    rw = 4
+    for p in csv.DictReader(open(a.investors, encoding='utf-8-sig')):
+        if p.get('Firm Committed', '--') in ('', '--'): continue
+        name = person(p['Contact']); ent = next((p[k] for k in ('Investing Entity', 'Company Name') if p.get(k) not in (None, '', '--')), '')
+        firm_c = round(float(p['Firm Committed'].replace(',', '')) * 100); got = 0; lines = []
+        for i in dgi:
+            e = rows[i]['Investing Entity']   # one person can hold several entities: match the entity, name only if it is blank
+            if (norm(e) != norm(ent)) if e not in ('', '--') else who(i).split(' · ')[0] != name: continue
+            how = cl[i][0]; amt = rows[i]['_a']; got += amt
+            if how == 'Sweat equity': lines.append((amt, 'Sweat equity (no money sent)', '', 'Yes', 'Not expected', 'No cash'))
+            elif how in ('NOT FOUND', 'ACH pending'): lines.append((amt, rows[i]['Payment Details'].strip().replace('ACH payment', 'ACH'), '', 'Yes', 'Pending' if how == 'ACH pending' else 'No', cl[i][3]))
+            else:
+                key = f'{deps[used[i]]["trn"]}' if i in used else trn(rows[i]['Payment Details'])
+                hit = [r for r in chase if key and key in r[2]]
+                lines.append((amt, 'ACH' if i in used else 'Wire / transfer', ref(i), 'Yes', 'Yes', state(hit[0]) if hit else cl[i][1]))
+        last = norm(p['Contact'].split(',')[0])
+        for r in chase:   # money in Chase under their name that Appfolio does not show
+            if got < firm_c and r[0] == 'CREDIT' and r[-1] == firm_c - got and last in norm(r[2]):
+                got += r[-1]
+                lines.append((r[-1], 'Wire' if 'WIRE' in r[4] else r[4], f'TRN {trn(r[2])}', 'NO', 'Yes', state(r)))
+        if got < firm_c: lines.append((firm_c - got, 'Nothing found', '', 'No', 'No', 'Still to come'))
+        # one summary row per investor, payments broken down under it
+        def one(vals): u = list(dict.fromkeys(vals)); return u[0] if len(u) == 1 else 'Part'
+        tot = defaultdict(int)
+        for l in lines:
+            st_ = l[5]
+            tot['No cash' if st_ == 'No cash' else 'Posted' if st_.startswith('Posted') else 'Pending' if st_.startswith(('Pending', 'Processing')) else 'Still to come'] += l[0]
+        sr += 1; mains.append(rw); n = len(lines)
+        head = [sr, name, ent, firm_c / 100, f'=SUM(E{rw+1}:E{rw+n})', ' + '.join(dict.fromkeys(l[1].split(' (')[0] for l in lines)), f'{n} payment{"s" if n > 1 else ""} below',
+                one(l[3] for l in lines), one(l[4] for l in lines), ' · '.join(f'{k} ${v/100:,.2f}' for k, v in tot.items())]
+        for j, row in enumerate([head] + [['', '', '', None, l[0] / 100] + list(l[1:]) for l in lines]):
+            for k, v in enumerate(row, 1):
+                x = st.cell(rw, k, v); x.alignment = Alignment(wrap_text=True, vertical='top', horizontal='center' if k == 1 else None, indent=2 if j and k == 6 else 0)
+                if k in (4, 5): x.number_format = M
+                if not j: x.font = B; x.fill = PatternFill('solid', fgColor='DDEBF7')
+            if j:
+                st.row_dimensions[rw].outlineLevel = 1
+                st.cell(rw, 9).fill = G if row[8] == 'Yes' else R if row[8] == 'No' else Y
+            rw += 1
+        assert sum(l[0] for l in lines) >= firm_c, name
+    st.cell(rw, 2, 'TOTAL').font = B
+    for k, col in ((4, 'D'), (5, 'E')):
+        x = st.cell(rw, k, '=' + '+'.join(f'{col}{m}' for m in mains) if mains else 0); x.font = B; x.number_format = M
+    wid(st, [7, 20, 28, 15, 14, 32, 44, 12, 12, 52])
+
 wb.save(a.out)
 print('Saved', a.out)
