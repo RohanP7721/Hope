@@ -80,6 +80,7 @@ Summary (per property, plain-English legend) · one tab per property (batch tabl
 
 ## How to talk to Rohan
 **Rohan's preferred deliverable**: full detail, tabs `Investor status` (first), `Summary`, `Payments`, `By investor`, `Other bank lines`. Delete the `Chase ACH deposits` tab after verify passes. A one-tab summary was "too superficial".
+An ACH still inside Appfolio's "Expect funds by" date is **pending**, not missing: say not yet in Chase and the expected date. No "If not, why" column.
 
 **Start from the Prospective Investors list**: every investor with a firm commitment must appear (sent? how? in Appfolio? if not, why? in Chase? posted / pending / to come), including those Appfolio does not show (the `Investor status` tab). Never drop one.
 
