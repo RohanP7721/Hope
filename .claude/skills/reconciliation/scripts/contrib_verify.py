@@ -29,7 +29,7 @@ if errs: bad('formula errors', errs[:10])
 prop = norm(re.match(r'Every (.+) payment in Appfolio', wb['Payments']['A1'].value).group(1))
 raw = [r for r in rows if norm(r['Investment']) == prop]
 pay = [r for r in wb['Payments'].iter_rows(min_row=4, values_only=True) if r[0]]
-got = Counter((r[0], norm(r[1]), c(r[3])) for r in pay)
+got = Counter((r[0], norm(r[1] or ''), c(r[3])) for r in pay)
 exp = Counter((mdy(r['Received Date']), norm(r['Investing Entity']), c(r['Amount'])) for r in raw)
 if got != exp: bad('Payments tab rows differ from raw export', list((got - exp).items())[:5], list((exp - got).items())[:5])
 tot = next(r[3] for r in wb['Payments'].iter_rows(min_row=4, values_only=True) if r[1] == 'TOTAL')
@@ -40,7 +40,7 @@ if c(S['Difference (Appfolio − explained)']) != 0: print('  ● Summary differ
 
 chase = {}
 for r in csv.reader(open(a.chase, encoding='utf-8-sig')):
-    if r and r[0] == 'CREDIT' and 'IND ID' in r[2]: chase[(r[1], re.search(r'IND ID:\s*(\d+)', r[2]).group(1))] = c(r[3])
+    if r and r[0] == 'CREDIT' and re.search(r'IND ID:\s*\d', r[2]): chase[(r[1], re.search(r'IND ID:\s*(\d+)', r[2]).group(1))] = c(r[3])
 pool = Counter((mdy(r['Received Date']), norm(r['Investment']), norm(r['Investing Entity']), c(r['Amount'])) for r in rows)
 seen = Counter(); n = 0; cur = None
 for r in wb['Chase ACH deposits'].iter_rows(min_row=4, values_only=True):
@@ -49,7 +49,7 @@ for r in wb['Chase ACH deposits'].iter_rows(min_row=4, values_only=True):
         cur = dict(d=m.group(1), a=c(m.group(2)), ind=m.group(3), s=0)
         if chase.get((cur['d'], cur['ind'])) != cur['a']: bad('deposit not in raw Chase file', r[0])
     elif cur and r[0] and r[0] != 'Received' and r[3] is not None:
-        cur['s'] += c(r[3]); seen[(r[0], norm(r[1]), norm(r[2]), c(r[3]))] += 1
+        cur['s'] += c(r[3]); seen[(r[0], norm(r[1] or ''), norm(r[2] or ''), c(r[3]))] += 1
     elif cur and r[2] == 'Difference':
         if cur['s'] != cur['a']: bad('deposit items do not sum', cur)
         if c(r[3]) != 0: bad('Difference cell not 0', cur)
