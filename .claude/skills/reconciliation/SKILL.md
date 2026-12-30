@@ -79,6 +79,8 @@ Summary (per property, plain-English legend) · one tab per property (batch tabl
 - **Failed payments**: show who and how much. Several near-identical failures from one investor are likely retries, not several lost payments (say it is an inference; the reason is only in Appfolio's transaction detail).
 
 ## How to talk to Rohan
+**Always give the transaction number (TRN) or Batch ID with every payment you report**, in chat and in the sheet (Rohan asked for this). If a row has none (sweat equity, not yet received), say so.
+
 Direct, simple, no jargon. Lead with the result. He found "Pending", "Failed" and "All-failed batch" confusing, so explain with a real example from the data:
 - ✔ = the deposit is in Chase; ● = nothing is expected (pending, or every payment failed); ✘ = paid money is missing.
 - **Pending** = Processing in Appfolio, no batch yet, takes about a week.

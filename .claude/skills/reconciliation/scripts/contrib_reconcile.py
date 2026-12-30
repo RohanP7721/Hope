@@ -37,7 +37,9 @@ for r in chase: r += [D.strptime(r[1], '%m/%d/%Y').date(), round(float(r[3]) * 1
 
 # ---------- 1. ACH payments (all properties) -> Chase batch deposits
 ach = [dict(i=i, d=r['_d'], a=r['_a']) for i, r in enumerate(rows) if r['Payment Details'].strip() == 'ACH payment' and r['_a'] > 0]
-deps = sorted([dict(d=r[-2], a=r[-1], ind=re.search(r'IND ID:\s*(\d+)', r[2]).group(1)) for r in chase
+def trn(desc):
+    m = re.search(r'(?:TRN|TRANSACTION#)\s*:?\s*(\d\w{6,})', desc, re.I); return m.group(1) if m else ''
+deps = sorted([dict(d=r[-2], a=r[-1], trn=trn(r[2]), ind=re.search(r'IND ID:\s*(\d+)', r[2]).group(1)) for r in chase
                if r[0] == 'CREDIT' and 'Net Settle' in r[2] and 'IND ID' in r[2]], key=lambda x: x['d'])
 used, done = {}, {}   # used: payment index -> deposit index
 
@@ -121,6 +123,15 @@ def classify(i):
     return 'NOT FOUND', '', None, 'No Chase deposit fits. Check Appfolio (failed / reversed?) or a later Chase file.'
 
 cl = {i: classify(i) for i in dgi}
+def ref(i):  # batch ID / transaction number that proves this row
+    how = cl[i][0]
+    if i in used: d = deps[used[i]]; return f'Batch ID {d["ind"]} · TRN {d["trn"]}'
+    if how == 'Refund':
+        t = re.search(r'TRN:\s*(\d\w+)', rows[i]['Payment Details'])
+        hits = chase_by_key(t and t.group(1)) + chase_by_key(re.sub(r'\W', '', rows[i]['Investing Entity']))
+        return ', '.join(sorted({'TRN ' + trn(x[2]) for x in hits if trn(x[2])}))
+    n = trn(rows[i]['Payment Details'])
+    return f'TRN {n}' if n else ''
 cat = defaultdict(int)
 for i in dgi: cat[cl[i][0]] += rows[i]['_a']
 total = sum(rows[i]['_a'] for i in dgi); assert sum(cat.values()) == total
@@ -138,6 +149,7 @@ short = [(e, s) for e, s in short if s > 1]
 print(f'{PNAME}: {len(dgi)} Appfolio rows, total ${total/100:,.2f}')
 for k, v in sorted(cat.items(), key=lambda x: -abs(x[1])): print(f'  {k:18} {v/100:>15,.2f}  ({sum(1 for i in dgi if cl[i][0]==k)} rows)')
 print(f'Chase batch deposits: {len(deps)}, matched {len(done)}; holding {PNAME}: {len({used[i] for i in dgi if i in used})}')
+for i in dgi: print(f'  {fd(rows[i]["_d"])} {rows[i]["_a"]/100:>13,.2f}  {cl[i][0]:16} {ref(i) or "(no bank reference)"}')
 print('NOT FOUND:', [(fd(rows[i]['_d']), rows[i]['Investing Entity'], rows[i]['_a'] / 100, cl[i][3]) for i in missing] or 'none')
 print('Direct payments with a different Chase amount:', [(rows[i]['Investing Entity'], cl[i][3]) for i in dgi if cl[i][0] == 'Direct to Chase' and cl[i][3] != 'Found by TRN'] or 'none')
 print('Refunds:', [(rows[i]['Investing Entity'], rows[i]['_a'] / 100, cl[i][3]) for i in dgi if cl[i][0] == 'Refund'] or 'none')
@@ -157,16 +169,16 @@ ok_txt = {'Sweat equity': '● No cash expected', 'Zero row': '● $0 row', 'Int
 
 t = wb.active; t.title = 'Payments'
 t['A1'] = f'Every {PNAME} payment in Appfolio, and where it shows up in Chase'; t['A1'].font = Font(bold=True, size=13)
-hdr(t, 3, ['Received', 'Investing entity', 'Class', 'Appfolio amount $', 'How it came in', 'Chase date', 'Chase amount $ (whole line)', 'Result', 'Note'])
+hdr(t, 3, ['Received', 'Investing entity', 'Class', 'Appfolio amount $', 'How it came in', 'Chase date', 'Chase amount $ (whole line)', 'Result', 'Note', 'Batch ID / Transaction no.'])
 rw = 4
 for i in sorted(dgi, key=lambda i: (rows[i]['_d'], rows[i]['Investing Entity'].lower())):
     r = rows[i]; how, cd, ca, note = cl[i]; res = ok_txt.get(how, '✔ In Chase')
-    for k, v in enumerate([fd(r['_d']), r['Investing Entity'], r['Membership Class'], r['_a'] / 100, how, cd, ca, res, note], 1): t.cell(rw, k, v)
+    for k, v in enumerate([fd(r['_d']), r['Investing Entity'], r['Membership Class'], r['_a'] / 100, how, cd, ca, res, note, ref(i)], 1): t.cell(rw, k, v)
     for k in (4, 7): t.cell(rw, k).number_format = M
     t.cell(rw, 8).fill = G if res.startswith('✔') else R if res.startswith('✘') else Y
     rw += 1
 LAST = rw - 1; t.cell(rw, 2, 'TOTAL').font = B; x = t.cell(rw, 4, f'=SUM(D4:D{LAST})'); x.number_format = M; x.font = B; TOT = rw
-wid(t, [12, 36, 9, 15, 17, 12, 16, 18, 70])
+wid(t, [12, 36, 9, 15, 17, 12, 16, 18, 70, 48])
 
 v = wb.create_sheet('By investor')
 v['A1'] = 'Per investor: commitment vs. what came in'; v['A1'].font = Font(bold=True, size=13)
@@ -189,7 +201,7 @@ c['A2'] = 'Each deposit = gross ACH payments received a few days earlier, across
 rw = 4; DEPROWS = []
 for k in sorted({used[i] for i in dgi if i in used}):
     dp = deps[k]; how, its = done[k]
-    c.cell(rw, 1, f'Chase deposit {fd(dp["d"])}  ·  ${dp["a"]/100:,.2f}  ·  IND ID {dp["ind"]}  ·  match: {how}').font = Font(bold=True, size=12); rw += 1
+    c.cell(rw, 1, f'Chase deposit {fd(dp["d"])}  ·  ${dp["a"]/100:,.2f}  ·  IND ID {dp["ind"]}  ·  TRN {dp["trn"]}  ·  match: {how}').font = Font(bold=True, size=12); rw += 1
     hdr(c, rw, ['Received', 'Investment', 'Investing entity', 'Amount $', 'This property?']); rw += 1; s0 = rw
     for x in sorted(its, key=lambda x: (x['d'], rows[x['i']]['Investment'])):
         r = rows[x['i']]
@@ -206,13 +218,13 @@ wid(c, [12, 48, 40, 14, 14])
 if a.bank_keywords:
     o = wb.create_sheet('Other bank lines')
     o['A1'] = f'Other Chase lines matching "{a.bank_keywords}" (property money in/out, not investor contributions)'; o['A1'].font = Font(bold=True, size=13)
-    hdr(o, 3, ['Posting date', 'Amount $', 'Chase description', 'Note'])
+    hdr(o, 3, ['Posting date', 'Amount $', 'Chase description', 'Note', 'Transaction no.'])
     for k, r in enumerate(sorted(bank, key=lambda r: r[-2]), 4):
         note = 'Same amount, same day as another line. Confirm both were intended.' if (r[-2], r[-1]) in dups else ''
-        for j, val in enumerate([fd(r[-2]), r[-1] / 100, r[2], note], 1): o.cell(k, j, val)
+        for j, val in enumerate([fd(r[-2]), r[-1] / 100, r[2], note, trn(r[2])], 1): o.cell(k, j, val)
         o.cell(k, 2).number_format = M
         if note: o.cell(k, 4).fill = Y
-    wid(o, [12, 15, 110, 45])
+    wid(o, [12, 15, 110, 45, 20])
 
 sm = wb.create_sheet('Summary', 0)
 L = [(f'{PNAME}: full reconciliation, Appfolio vs Chase', None, None),
