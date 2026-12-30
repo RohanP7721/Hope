@@ -79,7 +79,7 @@ Summary (per property, plain-English legend) · one tab per property (batch tabl
 - **Failed payments**: show who and how much. Several near-identical failures from one investor are likely retries, not several lost payments (say it is an inference; the reason is only in Appfolio's transaction detail).
 
 ## How to talk to Rohan
-**Keep the deliverable simple** (Rohan: "everything feels too complicated"): one tab, one row per payment (investor, amount, how, TRN/Batch, in Appfolio?, in bank?), total, then a 3-line to-do. Send the multi-tab proof only if asked.
+**Rohan's preferred deliverable**: full detail, tabs `Investor status` (first), `Summary`, `Payments`, `By investor`, `Other bank lines`. Delete the `Chase ACH deposits` tab after verify passes. A one-tab summary was "too superficial".
 
 **Start from the Prospective Investors list**: every investor with a firm commitment must appear (sent? how? in Appfolio? if not, why? in Chase? posted / pending / to come), including those Appfolio does not show (the `Investor status` tab). Never drop one.
 
