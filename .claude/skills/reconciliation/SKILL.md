@@ -15,13 +15,14 @@ Goal: prove that every Appfolio dollar landed in Chase for exactly the right amo
 **Files to ask for, in plain words** (he asked for simpler wording; use this):
 1. Appfolio **Contributions** export, **all properties**, from **before the first payment for that property** (for a new deal: the month commitments started) to today. A one-property or short-date export misses money: one bank deposit mixes several properties, and the first round of a deal is usually months earlier.
 2. **Chase** activity covering the same dates.
-3. Optional: **Prospective Investors** export for that property (adds "Firm committed" and "still owed" per investor).
+3. **Prospective Investors** export for that property (who committed; drives the `Investor status` tab).
+4. The **single-property Contributions** export (investor names and "Expect funds by" dates).
 If the total he quotes doesn't match the export, check the date range first: the first 7 DG export started 9/16 and showed only $143K of $2.34M.
 
 **Run** (from any folder other than the data folder, with `-I`):
 ```
 python3 -I <skill>/scripts/contrib_reconcile.py --contributions C.csv --chase B.csv --property "<exact Investment name>" \
-        [--investors Prospective_Investors.csv] [--bank-keywords "SEVEN|WEBSTER"]          # prints the analysis
+        [--investors Prospective_Investors.csv] [--names Single_property_export.csv] [--bank-keywords "SEVEN|WEBSTER"]   # prints the analysis
 python3 -I <skill>/scripts/contrib_reconcile.py ... --out <scratchpad>/<Property>_Reconciliation.xlsx
 python3 -I <skill>/scripts/contrib_verify.py --contributions C.csv --chase B.csv --xlsx <that file>   # must end PROBLEMS 0
 ```
@@ -34,7 +35,21 @@ python3 -I <skill>/scripts/contrib_verify.py --contributions C.csv --chase B.csv
 - Negative "Refunded" rows → Chase lines found by TRN and by payee name with spaces removed (Chase writes `RajFamilyLLC`). Bounced-and-resent refunds show all three lines.
 - `NOT FOUND` → anything left. Never hide it; the Summary turns red.
 
-**What the sheet contains** (keep it this way): Summary (total, split by how money came in, explained total, difference, ✔/✘ result, numbered open items, how matched) · Payments (every row of the property: how it came in, Chase date + amount, result, note) · By investor (committed, contributed, split by category, check column = 0, still owed) · Chase ACH deposits (every deposit holding this property's money, full breakdown across all properties, difference = 0, this property's share) · Other bank lines (with `--bank-keywords`; same-day identical amounts flagged).
+**Rohan's rules (Athens DG, Dec 2026). Apply to every reconciliation, in chat and in the sheet:**
+1. **Start from the Prospective Investors list.** Every investor with a firm commitment appears, including anyone Appfolio does not show. Never drop one. For each: sent the money? how? in Appfolio? in Chase? posted, pending or still to come?
+2. **Investor's name next to the investing entity**, always.
+3. **Batch ID or transaction number with every payment.** If there is none (sweat equity, not arrived), say so.
+4. **An ACH still inside Appfolio's "Expect funds by" date is pending, not missing**: "Not yet in Chase. Expected by <date>."
+5. A Chase line with a blank balance is **pending**; do not call that money received.
+6. **No "If not, why" column.** A wire not in Appfolio, or a memo naming another deal, goes in Summary open items.
+7. **Stick to the property asked about.** Don't chase other accounts unless a transaction number links them to it.
+8. Keep the full detail. A one-tab summary was "too superficial"; don't cut tabs unless he asks.
+
+**Tabs, in this order:** `Investor status` (opens first) · `Summary` · `Payments` · `By investor` · `Other bank lines` (keep it; always pass `--bank-keywords`). **No `Chase ACH deposits` tab** in what he gets: the verifier needs it, so remove it *after* `PROBLEMS 0`, then upload that copy:
+```
+python3 -I -c 'import sys,openpyxl; w=openpyxl.load_workbook(sys.argv[1]); del w["Chase ACH deposits"]; w.move_sheet("Investor status",-w.sheetnames.index("Investor status")); w.active=0; w.save(sys.argv[2])' verified.xlsx final.xlsx
+```
+`Investor status` needs `--investors`. Names on rows with no entity, and expected-funds dates, come from `--names <single-property Contributions export>` (the all-properties export has neither), so ask for both exports.
 
 **Open items to raise every time**: NOT FOUND rows · investors who haven't paid their full commitment · identical same-day bank lines (e.g. two $61,545.57 proration wires) · direct payments where Chase's amount differs · refunds and how they went out · that ACH matches are amount + date (identical amounts can't be told apart between deposits) and the Investor Payments export would give a batch-ID proof.
 
@@ -79,15 +94,6 @@ Summary (per property, plain-English legend) · one tab per property (batch tabl
 - **Failed payments**: show who and how much. Several near-identical failures from one investor are likely retries, not several lost payments (say it is an inference; the reason is only in Appfolio's transaction detail).
 
 ## How to talk to Rohan
-**Rohan's preferred deliverable**: full detail, tabs `Investor status` (first), `Summary`, `Payments`, `By investor`, `Other bank lines`. Delete the `Chase ACH deposits` tab after verify passes. A one-tab summary was "too superficial".
-An ACH still inside Appfolio's "Expect funds by" date is **pending**, not missing: say not yet in Chase and the expected date. No "If not, why" column.
-
-**Start from the Prospective Investors list**: every investor with a firm commitment must appear (sent? how? in Appfolio? if not, why? in Chase? posted / pending / to come), including those Appfolio does not show (the `Investor status` tab). Never drop one.
-
-**Always give the investor's name next to the investing entity**, in chat and in the sheet (pass `--investors`, and `--names <single-deal export with a Prospect column>` for rows with no entity).
-
-**Always give the transaction number (TRN) or Batch ID with every payment you report**, in chat and in the sheet (Rohan asked for this). If a row has none (sweat equity, not yet received), say so.
-
 Direct, simple, no jargon. Lead with the result. He found "Pending", "Failed" and "All-failed batch" confusing, so explain with a real example from the data:
 - ✔ = the deposit is in Chase; ● = nothing is expected (pending, or every payment failed); ✘ = paid money is missing.
 - **Pending** = Processing in Appfolio, no batch yet, takes about a week.
